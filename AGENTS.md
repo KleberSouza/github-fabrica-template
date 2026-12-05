@@ -1,0 +1,365 @@
+# AGENTS.md
+
+**Instruções gerais para agentes de IA neste projeto**
+
+> Este arquivo contém regras que **todos os agentes** (Copilot, Claude, Cursor, Gemini) devem seguir ao trabalhar neste repositório. O Copilot lê automaticamente o `AGENTS.md` mais próximo do arquivo em que está trabalhando.
+
+---
+
+## 🎯 Objetivo deste projeto
+
+Este repositório é um **template de fábrica de agentes** para desenvolvimento spec-driven (guiado por especificação). Ele organiza o trabalho de agentes em etapas claras:
+
+1. **Contrato de tarefa** (issue) → o que entra, o que sai, como saber que ficou pronto
+2. **Constitution** → os princípios inegociáveis do projeto
+3. **Specify** → especificação do requisito (o quê e por quê, sem falar de tecnologia)
+4. **Clarify** (opcional, fluxo completo) → perguntas sobre ambiguidades
+5. **Plan** (opcional, fluxo completo) → como construir (stack, arquitetura, contratos de API)
+6. **Tasks** (opcional, fluxo completo) → lista de tarefas ordenada
+7. **Implement + converge** → código e testes
+8. **CI + policy-gate** → testes, lint, build e verificação da política
+9. **Review** → conferência contra os Success criteria
+10. **Merge** → juntar o PR na main
+11. **Deploy** → build + GitHub Release (simulado)
+
+---
+
+## 📋 Regras gerais
+
+### 1. Sempre respeite a constitution
+
+- O arquivo `.specify/memory/constitution.md` contém os **princípios inegociáveis** do projeto.
+- Leia-o **antes de começar qualquer tarefa**.
+- Se alguma instrução sua entrar em conflito com a constitution, **a constitution vence**.
+- Exemplo de princípio: "Todos os valores monetários devem ser guardados em centavos inteiros (tipo `number`), nunca em reais com casas decimais (tipo `float` ou `Decimal`)."
+
+### 2. Nunca edite caminhos críticos sem autorização humana
+
+**Caminhos críticos** são aqueles que mudam o comportamento da fábrica, a segurança ou a política de autonomia:
+
+- `.github/` (workflows, hooks, instruções, agentes, issue templates)
+- `.factory/` (executor, política de autonomia, scripts)
+- `.specify/memory/` (constitution)
+- `specs/*/contracts/` (contratos de API)
+- `supabase/migrations/` (migrations de banco de dados)
+
+**Por quê?** Uma mudança acidental nesses arquivos pode desligar os guardrails, afrouxar a política de autonomia ou quebrar o pipeline de CI/CD.
+
+**O que fazer se precisar alterar?**
+1. **Abra uma issue** com o contrato de tarefa
+2. Marque o **risk tier** como `critical`
+3. A política vai exigir aprovação humana via environment `factory-approval`
+
+**Exceção**: Se você é um humano editando localmente (não um agente), pode alterar esses arquivos. Mas o PR ainda vai passar pelo `policy-gate`.
+
+### 3. Sempre rode os testes antes de abrir um PR
+
+Dependendo da etapa de implementação do projeto:
+
+- **Monorepo com pnpm**: `pnpm test` (roda todos os testes de todos os pacotes)
+- **Pacote `split-core` (regras de divisão)**: `cd packages/split-core && pnpm test`
+- **API NestJS**: `cd apps/api && pnpm test`
+- **Web Next.js**: `cd apps/web && pnpm test`
+
+**Regra de ouro**: Se você escreveu código novo ou alterou código existente, **escreva ou atualize os testes correspondentes**. A política exige:
+- **90% de cobertura** em `packages/split-core` (regras de negócio)
+- **70% de cobertura** no resto do código
+
+### 4. Commits e mensagens
+
+- Escreva mensagens de commit claras e descritivas, em **inglês** ou **português** (mantenha consistência)
+- Use o padrão **Conventional Commits** quando possível:
+  - `feat: adiciona cálculo de taxa de serviço`
+  - `fix: corrige arredondamento alfabético`
+  - `docs: atualiza README com exemplos`
+  - `test: adiciona teste de couvert obrigatório`
+  - `refactor: extrai lógica de divisão em função separada`
+  - `chore: atualiza dependências`
+
+### 5. Leia o contrato antes de começar
+
+Se você está implementando uma tarefa a partir de uma issue:
+1. Leia a issue completa (Inputs, Outputs, Success criteria, Out of scope, Risk tier)
+2. Leia a spec (em `specs/NNN-*/spec.md`)
+3. Se houver plano, leia `plan.md`, `data-model.md` e `contracts/`
+4. Se houver tasks, siga a ordem de `tasks.md`
+
+**Success criteria** = testes. Para cada critério verificável, deve existir pelo menos um teste automatizado que o valide.
+
+### 6. Via rápida vs. fluxo completo
+
+- **Via rápida** (risk tier `low`): contrato da issue + spec curta, sem `clarify`, `analyze`, plano completo nem `tasks`. O agente vai direto para o `implement`.
+  - Exemplo: corrigir um texto da tela, ajustar uma cor, atualizar documentação.
+
+- **Fluxo completo** (risk tier `medium`, `high` ou `critical`): passa por todas as etapas (spec, clarify, plan, tasks, analyze).
+  - Exemplo: mudar regra de negócio, adicionar endpoint de API, alterar schema do banco.
+
+### 7. Handoffs entre agentes
+
+Neste projeto, temos três custom agents:
+
+| Agente | Papel | Pode fazer | Não pode fazer |
+|--------|-------|------------|----------------|
+| **planner** | Escrever spec, plano e tarefas | Ler, buscar, editar em `specs/` | Rodar comandos; escrever fora de `specs/` |
+| **implementer** | Código e testes | Ler, buscar, editar, executar | Mexer em `.github/`, `.factory/`, constitution |
+| **reviewer** | Conferir PR | Ler, buscar, MCP do GitHub (só leitura) | Editar qualquer arquivo |
+
+**No VS Code**: O campo `handoffs` cria um botão para passar do `planner` para o `implementer`.
+
+**No Copilot cloud agent** (futuro, não usado no lab atual): `handoffs` é ignorado. A passagem seria por artefatos: o PR de plano entra na main e a issue de implementação é atribuída ao Copilot.
+
+### 8. Estado entre etapas
+
+O estado entre um agente e outro **não** mora na memória do chat. Ele mora em **arquivos versionados**:
+
+- `.specify/memory/constitution.md`
+- `specs/NNN-*/spec.md`
+- `specs/NNN-*/plan.md`
+- `specs/NNN-*/tasks.md`
+- `specs/NNN-*/contracts/openapi.yaml`
+
+Assim, você pode retomar o trabalho depois de dias, seja no executor local ou, no futuro, noutro executor.
+
+### 9. Observabilidade
+
+Toda ação importante deve ser **rastreável**. Isso significa:
+
+- Commits com mensagens descritivas
+- Traces estruturados em JSON (gerados pelos workflows)
+- Job summaries no GitHub Actions
+- Comentários no PR explicando o que foi feito e por quê
+
+**As 4 perguntas que a fábrica precisa responder** para qualquer PR:
+1. Quem pediu?
+2. O que o agente fez?
+3. Qual gate passou?
+4. Quem aprovou?
+
+### 10. Guardrails
+
+- **Hook `preToolUse`** (Copilot CLI): Barra ações proibidas antes de acontecerem.
+- **`tools` allowlist**: Cada agente só pode usar as ferramentas listadas no seu `.agent.md`.
+- **`permissions` mínimas**: Workflows com só o poder de que precisam.
+- **Required checks**: Merge só com testes verdes e policy-gate verde.
+- **Environments**: Gates humanos (`factory-approval`, `production-sim`).
+
+**Se o agente tentar fazer algo proibido**, o sistema responde:
+- No Copilot CLI: `{"permissionDecision":"deny","permissionDecisionReason":"Caminho crítico da fábrica: abra uma issue para um humano."}`
+- No PR: Check vermelho ou amarelo esperando aprovação no environment.
+
+---
+
+## 🛠️ Comandos úteis
+
+### Monorepo (pnpm)
+
+```bash
+# Instalar dependências (primeira vez)
+pnpm install
+
+# Rodar todos os testes
+pnpm test
+
+# Rodar testes com cobertura
+pnpm test:coverage
+
+# Lint (verificar estilo de código)
+pnpm lint
+
+# Formatar código
+pnpm format
+
+# Build de produção
+pnpm build
+```
+
+### Supabase (banco local)
+
+```bash
+# Iniciar Postgres local via Docker
+supabase start
+
+# Parar Postgres local
+supabase stop
+
+# Aplicar migrations (mudanças no schema)
+supabase db push
+
+# Resetar banco e aplicar seed
+supabase db reset
+
+# Ver status do banco
+supabase status
+```
+
+### Spec-kit
+
+```bash
+# Verificar instalação e integrações disponíveis
+specify check
+
+# Inicializar projeto (já feito na etapa t0.1)
+specify init . --integration copilot --integration-options="--commands"
+
+# Rodar workflow do spec-kit
+specify workflow run .factory/workflows/sdd.yml -i spec="Descrição" -i risk_tier=high
+
+# Retomar workflow pausado
+specify workflow resume <run_id> --input spec_verdict=approve
+```
+
+### GitHub CLI (gh)
+
+```bash
+# Autenticar
+gh auth login
+
+# Criar repositório a partir do template
+gh repo create MEU-APP --template SEU-USUARIO/github-fabrica-template --public
+
+# Importar ruleset
+gh api repos/SEU-USUARIO/MEU-APP/rulesets --method POST --input .factory/rulesets/main.json
+
+# Ver status do CI
+gh run list
+
+# Ver logs de um run
+gh run view <run_id> --log
+```
+
+---
+
+## 📖 Conceitos importantes
+
+### O que é um "contrato de tarefa"?
+
+Um acordo escrito **antes** do trabalho, que define:
+- **Inputs**: O que a tarefa recebe (ex.: pessoas, itens, taxa, couvert)
+- **Outputs**: O que deve existir no fim (ex.: resumo por pessoa)
+- **Success criteria**: Critérios verificáveis de pronto (ex.: soma das partes = total)
+- **Out of scope**: O que **não** faz parte desta tarefa
+- **Risk tier**: Nível de risco (`low`, `medium`, `high`, `critical`)
+
+### O que é spec-driven development (SDD)?
+
+Desenvolver a partir de uma **especificação escrita e aprovada**, que vira plano, tarefas e código. É o oposto de "começar a codar e ver no que dá". Aqui, você sabe, **antes de escrever uma linha de código**, o que conta como pronto.
+
+### O que é um gate?
+
+Um **portão**: ponto em que o fluxo só passa se uma condição for verdadeira ou alguém aprovar. Exemplos:
+
+- **Soft gate** (configurável pela política): spec_approval, plan_approval, merge_review
+  - Se a decisão é `auto` e a qualidade bate, o gate fica verde.
+  - Se a decisão é `human`, o job usa o environment `factory-approval` e espera o Approve.
+
+- **Hard gate** (a política não consegue afrouxar): deploy
+  - Sempre usa o environment `production-sim` com required reviewers.
+
+### O que é policy-as-code?
+
+Regras escritas num arquivo versionado (`.factory/autonomy-policy.yml`) que uma automação lê e aplica. A política define:
+- Para cada **risk tier** (`low`, `medium`, `high`, `critical`)...
+- ...e cada **etapa** (spec, plan, implement, review, deploy)...
+- ...a decisão é `auto` ou `human`?
+
+Exemplo:
+```yaml
+stages:
+  spec_approval: { low: auto, medium: auto, high: human, critical: human }
+```
+
+### Por que "executor configurável"?
+
+O **executor** (quem executa as etapas de agente) fica num arquivo de configuração: `.factory/executor.yml`. O pipeline é o mesmo, muda só o executor.
+
+- **`local`** (usado neste lab): VS Code (agent mode) ou Copilot CLI na sua máquina.
+- **`copilot-cloud`** (futuro): Copilot in the cloud (exige plano pago).
+- **`cursor-cloud`** (futuro): Agentes na nuvem do Cursor.
+
+---
+
+## ⚠️ Armadilhas comuns
+
+### 1. "Esqueci de ler a constitution"
+
+Resultado: você implementa uma regra que viola um princípio fechado (ex.: usar `float` em vez de centavos inteiros). O PR é reprovado no CI ou no review.
+
+**Como evitar**: Leia `.specify/memory/constitution.md` **antes** de começar qualquer tarefa.
+
+### 2. "O hook negou minha edição em `.github/`"
+
+Resultado: `{"permissionDecision":"deny",...}` no Copilot CLI.
+
+**Como evitar**: Caminhos críticos (`.github/`, `.factory/`, constitution) só podem ser alterados por humanos ou após aprovação explícita. Se você precisa mudar, **abra uma issue com risk tier `critical`**.
+
+### 3. "O teste passou na minha máquina mas falhou no CI"
+
+Causas comuns:
+- Você não commitou um arquivo necessário
+- O teste depende de um estado local (banco de dados, arquivo temporário)
+- Variável de ambiente faltando
+
+**Como evitar**:
+- Sempre rode `pnpm test` antes de fazer push
+- Use `supabase db reset` para garantir que o banco está no estado inicial
+- Verifique se todos os arquivos novos estão no `git add`
+
+### 4. "Pulei a spec e fui direto para o código"
+
+Resultado: você implementa algo que não era o pedido, ou deixa de fora um Success criterion importante.
+
+**Como evitar**: **Sempre** leia o contrato da issue e a spec antes de implementar. Se a spec não existir, crie-a (`/speckit-specify` ou `/speckit.specify`).
+
+### 5. "Tentei usar `--yolo` no spec-kit"
+
+Resultado: O spec-kit libera todas as ferramentas sem pedir confirmação, e os guardrails ficam mais fracos.
+
+**Como evitar**: Neste projeto, `SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0` (desligado). Não mude isso sem autorização humana. O hook `preToolUse` é a segunda camada de proteção.
+
+---
+
+## 📚 Onde encontrar mais informações
+
+- **README.md**: Visão geral da fábrica, fluxo de trabalho, pré-requisitos, mapa das etapas
+- **`docs/etapas/*.md`**: Lição de cada etapa, com conceitos, passo a passo, checkpoint e armadilhas de prova
+- **`.specify/templates/*.md`**: Modelos de spec, plan, tasks e checklist
+- **`.github/prompts/*.prompt.md`**: Prompts do spec-kit (funcionam no Copilot Free)
+- **`.github/agents/*.agent.md`**: Definição dos custom agents (planner, implementer, reviewer)
+- **Design da fábrica**: Documento completo (link no README)
+
+---
+
+## ✅ Checklist antes de abrir um PR
+
+Antes de fazer push e abrir o pull request, verifique:
+
+- [ ] Li a issue e a spec (ou spec curta)
+- [ ] Li a constitution (`.specify/memory/constitution.md`)
+- [ ] Rodei `pnpm test` e todos os testes passaram
+- [ ] Rodei `pnpm lint` e não há erros de estilo
+- [ ] Escrevi ou atualizei testes para o código novo/alterado
+- [ ] A cobertura está acima do mínimo (90% em `split-core`, 70% no resto)
+- [ ] Não mexi em caminhos críticos (`.github/`, `.factory/`, constitution) sem autorização
+- [ ] A mensagem de commit é descritiva e segue Conventional Commits
+- [ ] Se for um PR de spec/plano, ele contém só arquivos em `specs/`
+- [ ] Se for um PR de código, ele segue o plano aprovado (ou a spec curta, na via rápida)
+
+---
+
+## 🎓 Para o exame GH-600
+
+Este projeto treina os 6 domínios do exame:
+
+- **D1**: Contratos, fluxo completo vs. via rápida, instruções, plan-first
+- **D2**: `tools`, MCP, hooks, outputs entre jobs
+- **D3**: Estado em arquivos, constitution, gates, executor
+- **D4**: Testes vindos do contrato, analyze, converge, traces
+- **D5**: Coordenação entre planner, implementer e reviewer
+- **D6**: Hook guard, environments, ruleset, permissions, política
+
+**Plano de estudos completo**: Ver link no README
+
+---
+
+**Versão**: t0.1-esqueleto (5 dez 2026)  
+**Autor**: Kleber Souza (professor, estudando para o exame GH-600)
