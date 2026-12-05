@@ -298,27 +298,32 @@ Os **traces** (rastros estruturados em JSON) são gravados por scripts Python e 
 
 ---
 
-## 📂 Estrutura de arquivos (após t0.1)
+## 📂 Estrutura de arquivos (após t0.2)
 
 ```
 github-fabrica-template/
 ├── README.md                          # você está aqui
 ├── AGENTS.md                          # regras gerais para qualquer agente
 ├── .specify/                          # gerado por specify init
-│   ├── memory/constitution.md         # constitution base
+│   ├── memory/constitution.md         # constitution com os 10 princípios da fábrica
 │   ├── templates/                     # modelos de spec, plan, tasks e checklist
 │   └── scripts/                       # scripts auxiliares do spec-kit
 ├── .github/
+│   ├── ISSUE_TEMPLATE/
+│   │   ├── task-contract.yml          # formulário obrigatório de Contrato de Tarefa
+│   │   └── config.yml                 # configuração do issue chooser
+│   ├── pull_request_template.md       # template de PR com seções de contrato
 │   ├── agents/                        # agentes do spec-kit (layout de commands)
 │   └── prompts/                       # prompts do spec-kit (funcionam no Copilot Free)
 └── docs/
     └── etapas/
-        └── t0.1-esqueleto.md          # lição desta etapa
+        ├── t0.1-esqueleto.md          # lição da etapa 1
+        └── t0.2-contratos.md          # lição da etapa 2
 ```
 
 ### O que vem nas etapas seguintes
 
-Nas próximas etapas (t0.2 a t0.8), você vai adicionar:
+Nas próximas etapas (t0.3 a t0.8), você vai adicionar:
 
 - **`.factory/`**: executor, política de autonomia, scripts Python, workflows SDD e rulesets
 - **`.github/workflows/`**: reusable workflows de CI, policy-gate, deploy e traces
@@ -385,4 +390,4 @@ Este projeto é material educacional para estudo do exame GitHub GH-600. Use, co
 ---
 
 **Autor**: Kleber Souza (professor, estudando para o exame GH-600)  
-**Versão**: t0.1-esqueleto (5 dez 2026)
+**Versão**: t0.2-contratos (5 dez 2026)
