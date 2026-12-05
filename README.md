@@ -72,7 +72,7 @@ A fábrica é implementada **incrementalmente**, etapa por etapa. Cada etapa ter
 | **`t0.3-agentes`** | ✅ Entregue | 3 custom agents (planner, implementer, reviewer), instruções, `executor.yml` = local | O reviewer não consegue editar; 3 agentes no dropdown do VS Code; handoff planner → implementer só funciona no harness Local (deprecado; no harness Copilot a troca é manual) |
 | **`t0.3.1-skills`** | ✅ Entregue | Migração do spec-kit de prompt files para Agent Skills (`.github/skills/speckit-*/SKILL.md`, `disable-model-invocation: true`) | `/speckit` aparece no chat do VS Code; `Chat: Open Customizations` → **Skills** lista 9 skills; no CLI `/skills list` |
 | **`t0.4-guardrails`** | 🟡 Em PR | Hook guard (`preToolUse`), CODEOWNERS, ruleset JSON (0 aprovações), environments e script de setup (`scripts/setup-github.py`) | `uvx --with pytest pytest tests/hooks tests/scripts -q`; teste manual do hook no Copilot CLI em pasta descartável |
-| **`t0.5-ci`** | ⬜ Pendente | `reusable-ci.yml` + caller de exemplo com `@v1` + `docs/pin-sha.md` | Check verde chamado de outro repo público via `@v1` |
+| **`t0.5-ci`** | 🟡 Em PR | `reusable-ci.yml`, `check_coverage.py` (90%/70%), `ci.yml` + `actionlint`, `dependabot.yml`, `docs/exemplos/ci-consumidor.yml`, `docs/pin-sha.md` e ruleset/setup com `ci / test` | `uvx --with pytest --with coverage coverage run --branch -m pytest tests -q && coverage json -o coverage.json`; `actionlint`; check `ci / test` verde no PR e chamada cross-repo via `@v1` |
 | **`t0.6-politica`** | ⬜ Pendente | Política em Python, via rápida e `reusable-policy-gate.yml` | Cenários A, B e C com PRs falsos; B e C esperam no `factory-approval` |
 | **`t0.7-deploy`** | ⬜ Pendente | `reusable-deploy.yml`: build + GitHub Release no `production-sim` | O Release só nasce depois do Approve and deploy |
 | **`t0.8-traces`** | ⬜ Pendente | Scripts Python, artifact, comentário no PR e publicação na branch `factory-data` | As 4 perguntas respondidas num PR; o trace permanece na branch depois |
@@ -262,7 +262,7 @@ uses: SEU-USUARIO/github-fabrica-template/.github/workflows/reusable-ci.yml@a1b2
 
 **Fonte**: https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows
 
-Ver também: `docs/pin-sha.md` (criado na etapa `t0.5`)
+Ver também: [`docs/pin-sha.md`](docs/pin-sha.md)
 
 ---
 
@@ -307,12 +307,13 @@ Detalhes completos em [`docs/etapas/t0.4-guardrails.md`](docs/etapas/t0.4-guardr
 
 ---
 
-## 📂 Estrutura de arquivos (após t0.4)
+## 📂 Estrutura de arquivos (após t0.5)
 
 ```
 github-fabrica-template/
 ├── README.md                          # você está aqui
 ├── AGENTS.md                          # regras gerais para qualquer agente
+├── .coveragerc                        # escopo do coverage.py (scripts; exclui tests/)
 ├── .factory/
 │   └── executor.yml                   # quem executa as etapas (local)
 ├── .specify/                          # gerado por specify init
@@ -322,12 +323,18 @@ github-fabrica-template/
 ├── .github/
 │   ├── CODEOWNERS                     # donos dos caminhos críticos da fábrica
 │   ├── copilot-instructions.md        # instruções repo-wide para o Copilot
+│   ├── dependabot.yml                 # atualização semanal agrupada das GitHub Actions
 │   ├── hooks/
 │   │   ├── guard.json                 # hook preToolUse (Copilot CLI e cloud agent)
 │   │   └── scripts/
 │   │       └── guard.py               # bloqueia caminhos críticos e shell perigoso
+│   ├── scripts/
+│   │   └── check_coverage.py          # gate de cobertura de linhas (Istanbul + coverage.py)
+│   ├── workflows/
+│   │   ├── reusable-ci.yml            # workflow reutilizável genérico de CI (workflow_call)
+│   │   └── ci.yml                     # caller do template (ci / test + workflows-lint)
 │   ├── rulesets/
-│   │   └── main-protection.json       # ruleset exportável da branch main (0 aprovações)
+│   │   └── main-protection.json       # ruleset da branch main (0 aprovações + ci / test)
 │   ├── instructions/
 │   │   └── tests.instructions.md      # instruções path-specific (applyTo) para testes
 │   ├── ISSUE_TEMPLATE/
@@ -349,30 +356,36 @@ github-fabrica-template/
 │       ├── speckit-specify/SKILL.md
 │       └── speckit-tasks/SKILL.md
 ├── scripts/
-│   └── setup-github.py                # aplica ruleset e environments via gh api (--dry-run padrão)
+│   └── setup-github.py                # aplica ruleset (ci / test) e environments via gh api
 ├── tests/
+│   ├── ci/
+│   │   └── test_check_coverage.py     # testes unitários do gate de cobertura
 │   ├── hooks/
 │   │   └── test_guard.py              # testes unitários do hook guard
 │   └── scripts/
 │       └── test_setup_github.py       # testes unitários do setup-github.py
 └── docs/
+    ├── pin-sha.md                     # guia de pinning por SHA completo vs. @v1
+    ├── exemplos/
+    │   └── ci-consumidor.yml          # exemplo de caller de CI para apps consumidores
     └── etapas/
         ├── t0.1-esqueleto.md          # lição da etapa 1
         ├── t0.2-contratos.md          # lição da etapa 2
         ├── t0.3-agentes.md            # lição da etapa 3
         ├── t0.3.1-skills.md           # lição da etapa corretiva 3.1 (Agent Skills)
-        └── t0.4-guardrails.md         # lição da etapa 4 (guardrails)
+        ├── t0.4-guardrails.md         # lição da etapa 4 (guardrails)
+        └── t0.5-ci.md                 # lição da etapa 5 (CI reutilizável e cobertura)
 ```
 
 ### O que vem nas etapas seguintes
 
-Nas próximas etapas (t0.5 a t0.8), você vai adicionar:
+Nas próximas etapas (t0.6 a t0.8), você vai adicionar:
 
 - **`.factory/`**: política de autonomia, scripts Python e workflows SDD
-- **`.github/workflows/`**: reusable workflows de CI, policy-gate, deploy e traces
-- **`docs/`**: walkthrough, pin-sha.md, ADRs
+- **`.github/workflows/`**: reusable workflows de policy-gate, deploy e traces
+- **`docs/`**: walkthrough, ADRs e lições das etapas t0.6 a t0.8
 
-**Placeholder para etapas futuras**: Essas pastas e arquivos serão criados nas etapas t0.5 a t0.8.
+**Placeholder para etapas futuras**: Essas pastas e arquivos serão criados nas etapas t0.6 a t0.8.
 
 ---
 
@@ -380,9 +393,9 @@ Nas próximas etapas (t0.5 a t0.8), você vai adicionar:
 
 1. **Clone este repositório** (ou crie um app a partir dele com **Use this template**)
 2. **Instale os pré-requisitos** (Python, uv, Node.js, Docker, etc.)
-3. **Leia a lição da etapa atual**: [`docs/etapas/t0.4-guardrails.md`](docs/etapas/t0.4-guardrails.md)
-4. **Valide os guardrails localmente**: rode `uvx --with pytest pytest tests/hooks tests/scripts -q` e, após o merge, aplique o ruleset e os environments com `python3 scripts/setup-github.py --dry-run` seguido de `--apply`
-5. **Continue para a próxima etapa** (t0.5: CI e required checks)
+3. **Leia a lição da etapa atual**: [`docs/etapas/t0.5-ci.md`](docs/etapas/t0.5-ci.md) (e o guia [`docs/pin-sha.md`](docs/pin-sha.md))
+4. **Valide o CI e os guardrails**: rode os testes com cobertura (`uvx --with pytest --with coverage coverage run --branch -m pytest tests -q`), valide os workflows com `actionlint` e, após o merge na `main`, crie a tag `v1` e aplique o ruleset com `python3 scripts/setup-github.py --dry-run` seguido de `--apply`
+5. **Continue para a próxima etapa** (`t0.6-politica`: política de autonomia e `reusable-policy-gate.yml`)
 
 ---
 
@@ -433,4 +446,4 @@ Este projeto é material educacional para estudo do exame GitHub GH-600. Use, co
 ---
 
 **Autor**: Kleber Souza (professor, estudando para o exame GH-600)  
-**Versão**: t0.4-guardrails (5 dez 2026)
+**Versão**: t0.5-ci (5 dez 2026)

@@ -155,6 +155,13 @@ Regras obrigatórias para todos os agentes neste repositório:
   - NUNCA execute `git push --force` (ou `-f`, `--force-with-lease`, `+refspec`) nem faça push direto para `main` (ou `master`).
 - **Camadas complementares**: `tools` allowlist nos custom agents, `CODEOWNERS`, ruleset da `main` (`.github/rulesets/main-protection.json`), environments (`factory-approval`, `production-sim`) e checks de CI/policy-gate (próximas etapas).
 
+### 11. CI e checks obrigatórios (t0.5)
+
+- **Required status check**: o check obrigatório configurado para a branch `main` é `ci / test` (gerado pelo job `ci` chamando `reusable-ci.yml`).
+- **Conduta ao ver check vermelho**: leia o log da falha no CI, corrija o código ou os testes e reenvie no máximo **2 vezes seguidas** para o mesmo check (`max_retries: 2`). Depois de 2 falhas seguidas no mesmo check, PARE imediatamente e peça revisão humana.
+- **Proteção dos workflows**: NUNCA edite `.github/workflows/` nem `.github/dependabot.yml` sem issue e autorização humana (ambos já são caminhos protegidos em `.github/**`).
+- **Integridade dos testes e cobertura**: NUNCA desligue, pule (`skip`) ou enfraqueça testes nem reduza os limiares de cobertura (90% núcleo / 70% resto) para fazer o CI passar.
+
 ---
 
 ## 🛠️ Comandos úteis
@@ -371,5 +378,5 @@ Este projeto treina os 6 domínios do exame:
 
 ---
 
-**Versão**: t0.4-guardrails (5 dez 2026)  
+**Versão**: t0.5-ci (5 dez 2026)  
 **Autor**: Kleber Souza (professor, estudando para o exame GH-600)

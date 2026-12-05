@@ -1,0 +1,48 @@
+# Exemplo de workflow de CI para um repositório consumidor da fábrica (ex.: conta-bar).
+#
+# Copie este arquivo para `.github/workflows/ci.yml` no repositório do seu app.
+# Ele permanece em `docs/exemplos/` aqui no template para não executar dentro deste repositório.
+#
+# Sobre `@v1` vs SHA completo:
+# - Em desenvolvimento, `@v1` permite receber correções do template quando a tag `v1` é atualizada.
+# - Em produção (e como resposta mais segura na prova GH-600), prefira fixar o SHA completo de
+#   40 caracteres do commit da tag, com comentário da versão:
+#     uses: KleberSouza/github-fabrica-template/.github/workflows/reusable-ci.yml@<SHA-40-CHARS> # v1
+# - Detalhes completos em `docs/pin-sha.md`.
+#
+# Sobre `permissions`:
+# - O reusable workflow só pode manter ou reduzir as permissões concedidas pelo caller (nunca elevar).
+# - Mantemos `contents: read` (menor privilégio).
+# - Se no futuro o app precisar passar secrets para o reusable, declare explicitamente em `secrets:`
+#   ou use `secrets: inherit` apenas quando confiar integralmente no repositório chamado.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # O nome do job (`ci`) gera os checks `ci / test` e `ci / contract` no Pull Request.
+  ci:
+    uses: KleberSouza/github-fabrica-template/.github/workflows/reusable-ci.yml@v1
+    with:
+      node-version-file: '.nvmrc'
+      install-command: 'npm ci'
+      lint-command: 'npm run lint'
+      test-command: 'npm test -- --coverage --coverageReporters=json-summary'
+      coverage-file: 'coverage/coverage-summary.json'
+      coverage-core-path: 'packages/split-core'
+      coverage-core-min: 90
+      coverage-default-min: 70
+      contract-command: 'npm run test:contract'

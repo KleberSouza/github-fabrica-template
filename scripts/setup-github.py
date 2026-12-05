@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Configura guardrails remotos no GitHub (ruleset e environments) via ``gh api``.
 
-Este script implementa a aplicação idempotente dos guardrails da etapa t0.4:
+Este script implementa a aplicação idempotente dos guardrails das etapas t0.4 e t0.5:
 
 - Ruleset de proteção da branch padrão (por padrão ``.github/rulesets/main-protection.json``),
-  com suporte opcional a ``--require-check`` para injetar ``required_status_checks`` a partir
-  da etapa t0.5.
+  aplicando sempre ``DEFAULT_REQUIRED_CHECKS`` (``ci / test``) em ``required_status_checks``
+  e aceitando checks adicionais via ``--require-check`` (repetível, sem duplicar).
 - Environment ``factory-approval`` com revisor obrigatório e ``prevent_self_review: false``.
 - Environment ``production-sim`` com revisor obrigatório, ``prevent_self_review: false`` e
   política de branch restrita a ``main``.
@@ -60,6 +60,7 @@ RULESET_API_FIELDS: tuple[str, ...] = (
     "conditions",
     "rules",
 )
+DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = ("ci / test",)
 
 
 @dataclass(frozen=True)
@@ -205,6 +206,7 @@ def merge_required_checks(ruleset: dict[str, Any], checks: Sequence[str]) -> dic
                 "type": "required_status_checks",
                 "parameters": {
                     "strict_required_status_checks_policy": False,
+                    "do_not_enforce_on_create": False,
                     "required_status_checks": [{"context": c} for c in cleaned],
                 },
             }
@@ -213,6 +215,7 @@ def merge_required_checks(ruleset: dict[str, Any], checks: Sequence[str]) -> dic
 
     params = existing_rule.setdefault("parameters", {})
     params["strict_required_status_checks_policy"] = False
+    params.setdefault("do_not_enforce_on_create", False)
     current_items = params.setdefault("required_status_checks", [])
     existing_contexts = {
         item.get("context") for item in current_items if isinstance(item, dict)
@@ -285,6 +288,10 @@ def _rule_matches(current_rule: dict[str, Any], desired_rule: dict[str, Any]) ->
         if cur_params.get("strict_required_status_checks_policy") != des_params.get(
             "strict_required_status_checks_policy"
         ):
+            return False
+        if "do_not_enforce_on_create" in des_params and cur_params.get(
+            "do_not_enforce_on_create", False
+        ) != des_params.get("do_not_enforce_on_create"):
             return False
         cur_checks = cur_params.get("required_status_checks") or []
         des_checks = des_params.get("required_status_checks") or []
@@ -574,7 +581,10 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="append",
         default=[],
         metavar="CONTEXT",
-        help="Adiciona um status check obrigatório ao ruleset (pode ser repetido).",
+        help=(
+            "Adiciona um status check obrigatório extra ao ruleset "
+            f"(pode ser repetido; padrão sempre incluído: {', '.join(DEFAULT_REQUIRED_CHECKS)})."
+        ),
     )
     parser.add_argument(
         "--skip-ruleset",
@@ -684,8 +694,8 @@ def main(argv: Sequence[str] | None = None, runner: Runner | None = None) -> int
             return 2
 
         desired_ruleset = sanitize_ruleset_payload(raw_ruleset)
-        if args.require_check:
-            desired_ruleset = merge_required_checks(desired_ruleset, args.require_check)
+        effective_checks = [*DEFAULT_REQUIRED_CHECKS, *args.require_check]
+        desired_ruleset = merge_required_checks(desired_ruleset, effective_checks)
 
     # 3. Pré-checagem: descobrir e validar repositório
     repo = args.repo

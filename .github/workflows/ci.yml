@@ -1,0 +1,71 @@
+# Workflow de CI do próprio repositório template (t0.5-ci).
+#
+# 1. O job `ci` chama o reusable workflow local (`./.github/workflows/reusable-ci.yml`)
+#    para testar as ferramentas Python do template (hooks, scripts de CI e setup-github)
+#    com cobertura medida pelo `.coveragerc` (90% em .github/hooks/scripts, 70% no resto).
+#    O required status check no ruleset é `ci / test` (job do caller / job do reusable).
+# 2. O job `workflows-lint` valida todos os arquivos YAML em `.github/workflows/` com actionlint.
+#
+# Exemplo de como um repositório consumidor (ex.: conta-bar) chama o mesmo reusable:
+#   jobs:
+#     ci:
+#       uses: KleberSouza/github-fabrica-template/.github/workflows/reusable-ci.yml@v1
+#       with:
+#         node-version-file: '.nvmrc'
+#         install-command: 'npm ci'
+#         lint-command: 'npm run lint'
+#         test-command: 'npm test -- --coverage --coverageReporters=json-summary'
+#         coverage-file: 'coverage/coverage-summary.json'
+#         coverage-core-path: 'packages/split-core'
+#         coverage-core-min: 90
+#         coverage-default-min: 70
+#         contract-command: 'npm run test:contract'
+# Veja o exemplo completo em `docs/exemplos/ci-consumidor.yml` e a política de pinning em `docs/pin-sha.md`.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# Cancela execuções anteriores na mesma ref quando chega um novo push.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ATENÇÃO: o id `ci` define o prefixo do required status check (`ci / test`).
+  # Renomear este job exige atualizar o ruleset da branch main.
+  ci:
+    uses: ./.github/workflows/reusable-ci.yml
+    with:
+      python-version: '3.12'
+      install-command: 'python -m pip install --upgrade pip pytest coverage'
+      test-command: 'coverage run --branch -m pytest tests -q && coverage json -o coverage.json'
+      coverage-file: 'coverage.json'
+      coverage-core-path: '.github/hooks/scripts'
+      coverage-core-min: 90
+      coverage-default-min: 70
+
+  workflows-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validar workflows com actionlint
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
