@@ -1,0 +1,7 @@
+# .factory/executor.yml
+# Quem executa as etapas de agente. O pipeline (contratos, gates, CI, deploy)
+# é o mesmo; só muda onde o agente roda. Infra de nuvem fica fora deste escopo.
+executor: local
+# valores previstos, não usados neste laboratório:
+#   copilot-cloud  — Copilot in the cloud (exige plano pago ou Pro via Education)
+#   cursor-cloud   — agentes na nuvem do Cursor (decisão de infra futura)
