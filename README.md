@@ -40,7 +40,7 @@ Este laboratório tem **dois repositórios públicos** na sua conta pessoal:
 
 ### Por que públicos?
 
-Ambos são públicos porque os **required reviewers** dos environments (gates humanos) só funcionam em repositórios públicos nos planos Free, Pro e Team. Além disso, o laboratório pode ser usado como material de ensino.
+Ambos são públicos porque os **required reviewers** dos environments (gates humanos) funcionam em repositórios públicos em todos os planos, inclusive o Free (em repositórios privados, a documentação limita environments aos planos Pro e Team). Além disso, o laboratório pode ser usado como material de ensino.
 
 ### Como criar um app a partir do template
 
@@ -71,7 +71,7 @@ A fábrica é implementada **incrementalmente**, etapa por etapa. Cada etapa ter
 | **`t0.2-contratos`** | ✅ Entregue | Issue form, PR template, constitution base | Abrir uma issue de teste |
 | **`t0.3-agentes`** | ✅ Entregue | 3 custom agents (planner, implementer, reviewer), instruções, `executor.yml` = local | O reviewer não consegue editar; 3 agentes no dropdown do VS Code; handoff planner → implementer só funciona no harness Local (deprecado; no harness Copilot a troca é manual) |
 | **`t0.3.1-skills`** | ✅ Entregue | Migração do spec-kit de prompt files para Agent Skills (`.github/skills/speckit-*/SKILL.md`, `disable-model-invocation: true`) | `/speckit` aparece no chat do VS Code; `Chat: Open Customizations` → **Skills** lista 9 skills; no CLI `/skills list` |
-| **`t0.4-guardrails`** | ⬜ Pendente | Hooks, CODEOWNERS, ruleset JSON (0 aprovações), environments | Provocar um `deny` do guard no Copilot CLI; um job de teste pausa no environment e você consegue aprovar |
+| **`t0.4-guardrails`** | 🟡 Em PR | Hook guard (`preToolUse`), CODEOWNERS, ruleset JSON (0 aprovações), environments e script de setup (`scripts/setup-github.py`) | `uvx --with pytest pytest tests/hooks tests/scripts -q`; teste manual do hook no Copilot CLI em pasta descartável |
 | **`t0.5-ci`** | ⬜ Pendente | `reusable-ci.yml` + caller de exemplo com `@v1` + `docs/pin-sha.md` | Check verde chamado de outro repo público via `@v1` |
 | **`t0.6-politica`** | ⬜ Pendente | Política em Python, via rápida e `reusable-policy-gate.yml` | Cenários A, B e C com PRs falsos; B e C esperam no `factory-approval` |
 | **`t0.7-deploy`** | ⬜ Pendente | `reusable-deploy.yml`: build + GitHub Release no `production-sim` | O Release só nasce depois do Approve and deploy |
@@ -108,11 +108,10 @@ Depois que o template está pronto, você cria o app `conta-bar` e o faz passar 
 | **GitHub Copilot** | Agent mode, CLI, skills do spec-kit | ✅ Sim (ressalva: skills em IDEs podem não estar no Free; CLI incluído em todos os planos) |
 | **VS Code** + extensão GitHub Copilot | Agent mode e custom agents (handoffs só no harness Local, deprecado) | ✅ Sim |
 | **Copilot CLI** | `specify workflow run` e hooks com garantia oficial | ✅ Sim |
-| **Python 3.11+** e **uv** | spec-kit e scripts da fábrica (política e traces) | ➖ Precisa instalar |
+| **Python 3.11+** e **uv** | spec-kit, scripts da fábrica (política e traces), hook guard (`guard.py`, só biblioteca padrão) e testes (`uvx --with pytest`) | ➖ Precisa instalar |
 | **Node.js** (versão LTS) | Next.js e NestJS (para o app `conta-bar`) | ➖ Precisa instalar |
 | **Docker** e **Supabase CLI** | Postgres local, migrations e seed | ➖ Precisa instalar |
 | **gh** (GitHub CLI) e **git** | Criar repos, importar ruleset, abrir PRs, ver runs | ➖ Precisa instalar |
-| **jq** | O script do hook guard lê JSON | ➖ Precisa instalar |
 
 ### Comandos de instalação
 
@@ -136,10 +135,6 @@ brew install supabase/tap/supabase  # macOS
 # GitHub CLI
 brew install gh  # macOS
 # ou siga https://cli.github.com/
-
-# jq
-brew install jq  # macOS
-sudo apt install jq  # Linux
 ```
 
 ### Sobre o Copilot Free e planos educacionais
@@ -299,7 +294,20 @@ Os **traces** (rastros estruturados em JSON) são gravados por scripts Python e 
 
 ---
 
-## 📂 Estrutura de arquivos (após t0.3.1)
+## ⚠️ Guardrails: o que ainda falta aplicar
+
+Os arquivos da etapa `t0.4-guardrails` estão versionados no repositório, mas o **ruleset** (`.github/rulesets/main-protection.json`) e os **environments** (`factory-approval` e `production-sim`) **ainda NÃO estão aplicados** na configuração remota do GitHub.
+
+**Passo manual do Kleber (após o merge do PR)**:
+1. Conferir o plano sem alterar nada: `python3 scripts/setup-github.py --dry-run`
+2. Aplicar o ruleset e os environments: `python3 scripts/setup-github.py --apply` (ou importar/criar manualmente pela UI em **Settings > Rules > Rulesets** e **Settings > Environments**)
+3. Confirmar em **Settings > Actions > General** que a aprovação de workflows para PRs de forks está ligada e que a execução automática de workflows do cloud agent continua desligada
+
+Detalhes completos em [`docs/etapas/t0.4-guardrails.md`](docs/etapas/t0.4-guardrails.md).
+
+---
+
+## 📂 Estrutura de arquivos (após t0.4)
 
 ```
 github-fabrica-template/
@@ -312,7 +320,14 @@ github-fabrica-template/
 │   ├── templates/                     # modelos de spec, plan, tasks e checklist
 │   └── scripts/                       # scripts auxiliares do spec-kit
 ├── .github/
+│   ├── CODEOWNERS                     # donos dos caminhos críticos da fábrica
 │   ├── copilot-instructions.md        # instruções repo-wide para o Copilot
+│   ├── hooks/
+│   │   ├── guard.json                 # hook preToolUse (Copilot CLI e cloud agent)
+│   │   └── scripts/
+│   │       └── guard.py               # bloqueia caminhos críticos e shell perigoso
+│   ├── rulesets/
+│   │   └── main-protection.json       # ruleset exportável da branch main (0 aprovações)
 │   ├── instructions/
 │   │   └── tests.instructions.md      # instruções path-specific (applyTo) para testes
 │   ├── ISSUE_TEMPLATE/
@@ -333,25 +348,31 @@ github-fabrica-template/
 │       ├── speckit-plan/SKILL.md
 │       ├── speckit-specify/SKILL.md
 │       └── speckit-tasks/SKILL.md
+├── scripts/
+│   └── setup-github.py                # aplica ruleset e environments via gh api (--dry-run padrão)
+├── tests/
+│   ├── hooks/
+│   │   └── test_guard.py              # testes unitários do hook guard
+│   └── scripts/
+│       └── test_setup_github.py       # testes unitários do setup-github.py
 └── docs/
     └── etapas/
         ├── t0.1-esqueleto.md          # lição da etapa 1
         ├── t0.2-contratos.md          # lição da etapa 2
         ├── t0.3-agentes.md            # lição da etapa 3
-        └── t0.3.1-skills.md           # lição da etapa corretiva 3.1 (Agent Skills)
+        ├── t0.3.1-skills.md           # lição da etapa corretiva 3.1 (Agent Skills)
+        └── t0.4-guardrails.md         # lição da etapa 4 (guardrails)
 ```
 
 ### O que vem nas etapas seguintes
 
-Nas próximas etapas (t0.4 a t0.8), você vai adicionar:
+Nas próximas etapas (t0.5 a t0.8), você vai adicionar:
 
-- **`.factory/`**: política de autonomia, scripts Python, workflows SDD e rulesets
+- **`.factory/`**: política de autonomia, scripts Python e workflows SDD
 - **`.github/workflows/`**: reusable workflows de CI, policy-gate, deploy e traces
-- **`.github/hooks/`**: hook `guard.json` e scripts de auditoria
-- **`.github/CODEOWNERS`**: documentação de donos dos caminhos críticos
 - **`docs/`**: walkthrough, pin-sha.md, ADRs
 
-**Placeholder para etapas futuras**: Essas pastas e arquivos serão criados nas etapas t0.4 a t0.8.
+**Placeholder para etapas futuras**: Essas pastas e arquivos serão criados nas etapas t0.5 a t0.8.
 
 ---
 
@@ -359,9 +380,9 @@ Nas próximas etapas (t0.4 a t0.8), você vai adicionar:
 
 1. **Clone este repositório** (ou crie um app a partir dele com **Use this template**)
 2. **Instale os pré-requisitos** (Python, uv, Node.js, Docker, etc.)
-3. **Leia a lição da etapa atual**: [`docs/etapas/t0.3.1-skills.md`](docs/etapas/t0.3.1-skills.md)
-4. **Confira os skills e custom agents**: no VS Code, abra `Chat: Open Customizations` → **Skills** (9 skills `speckit-*`) e **Agents** (`planner`, `implementer`, `reviewer`), ou rode `/skills list` no Copilot CLI
-5. **Continue para a próxima etapa** (t0.4: guardrails)
+3. **Leia a lição da etapa atual**: [`docs/etapas/t0.4-guardrails.md`](docs/etapas/t0.4-guardrails.md)
+4. **Valide os guardrails localmente**: rode `uvx --with pytest pytest tests/hooks tests/scripts -q` e, após o merge, aplique o ruleset e os environments com `python3 scripts/setup-github.py --dry-run` seguido de `--apply`
+5. **Continue para a próxima etapa** (t0.5: CI e required checks)
 
 ---
 
@@ -398,7 +419,7 @@ Nas próximas etapas (t0.4 a t0.8), você vai adicionar:
 - [About Agent Skills](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills)
 - [Agent Skills specification (agentskills.io)](https://agentskills.io/specification)
 - [Custom agents configuration](https://docs.github.com/en/copilot/reference/custom-agents-configuration)
-- [GitHub Copilot hooks reference](https://docs.github.com/en/copilot/reference/hooks-configuration)
+- [GitHub Copilot hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference)
 - [Reuse workflows](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)
 - [Deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
 - [MS Learn: Reliable workflows](https://learn.microsoft.com/pt-br/training/modules/design-agent-architecture-integration/6-reliable-workflows)
@@ -412,4 +433,4 @@ Este projeto é material educacional para estudo do exame GitHub GH-600. Use, co
 ---
 
 **Autor**: Kleber Souza (professor, estudando para o exame GH-600)  
-**Versão**: t0.3.1-skills (5 dez 2026)
+**Versão**: t0.4-guardrails (5 dez 2026)
