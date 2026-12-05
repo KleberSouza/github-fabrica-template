@@ -37,7 +37,7 @@ Este repositório é um **template de fábrica de agentes** para desenvolvimento
 
 **Caminhos críticos** são aqueles que mudam o comportamento da fábrica, a segurança ou a política de autonomia:
 
-- `.github/` (workflows, hooks, instruções, agentes, issue templates)
+- `.github/` (workflows, hooks, instruções, agentes, skills, issue templates)
 - `.factory/` (executor, política de autonomia, scripts)
 - `.specify/memory/` (constitution)
 - `specs/*/contracts/` (contratos de API)
@@ -198,8 +198,8 @@ supabase status
 # Verificar instalação e integrações disponíveis
 specify check
 
-# Inicializar projeto (já feito na etapa t0.1)
-specify init . --integration copilot --integration-options="--commands"
+# Inicializar projeto (já feito na etapa t0.1 e migrado para skills na t0.3.1)
+specify init . --integration copilot --integration-options="--skills --no-model-invocation"
 
 # Rodar workflow do spec-kit
 specify workflow run .factory/workflows/sdd.yml -i spec="Descrição" -i risk_tier=high
@@ -308,7 +308,7 @@ Causas comuns:
 
 Resultado: você implementa algo que não era o pedido, ou deixa de fora um Success criterion importante.
 
-**Como evitar**: **Sempre** leia o contrato da issue e a spec antes de implementar. Se a spec não existir, crie-a (`/speckit-specify` ou `/speckit.specify`).
+**Como evitar**: **Sempre** leia o contrato da issue e a spec antes de implementar. Se a spec não existir, crie-a (`/speckit-specify`).
 
 ### 5. "Tentei usar `--yolo` no spec-kit"
 
@@ -323,9 +323,9 @@ Resultado: O spec-kit libera todas as ferramentas sem pedir confirmação, e os 
 - **README.md**: Visão geral da fábrica, fluxo de trabalho, pré-requisitos, mapa das etapas
 - **`docs/etapas/*.md`**: Lição de cada etapa, com conceitos, passo a passo, checkpoint e armadilhas de prova
 - **`.specify/templates/*.md`**: Modelos de spec, plan, tasks e checklist
-- **`.github/prompts/*.prompt.md`**: Prompts do spec-kit (funcionam no Copilot Free)
+- **`.github/skills/speckit-*/SKILL.md`**: Comandos do spec-kit como Agent Skills (só invocação manual via `disable-model-invocation: true`)
 - **`.github/copilot-instructions.md`** e **`.github/instructions/tests.instructions.md`**: Regras do repositório e de testes para o GitHub Copilot
-- **`.github/agents/*.agent.md`**: Definição dos custom agents (`planner`, `implementer`, `reviewer` e `speckit.*`)
+- **`.github/agents/*.agent.md`**: Definição dos custom agents da fábrica (`planner`, `implementer`, `reviewer`)
 - **`.factory/executor.yml`**: Configuração do executor ativo (`local`)
 - **Design da fábrica**: Documento completo (link no README)
 
@@ -363,5 +363,5 @@ Este projeto treina os 6 domínios do exame:
 
 ---
 
-**Versão**: t0.1-esqueleto (5 dez 2026)  
+**Versão**: t0.3.1-skills (5 dez 2026)  
 **Autor**: Kleber Souza (professor, estudando para o exame GH-600)
