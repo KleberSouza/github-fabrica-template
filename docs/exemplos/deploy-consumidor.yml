@@ -1,0 +1,97 @@
+# Exemplo de workflow de Deploy simulado para um repositório consumidor da fábrica (ex.: conta-bar).
+#
+# Copie este arquivo para `.github/workflows/deploy.yml` no repositório do seu app.
+# Ele permanece em `docs/exemplos/` aqui no template para não executar dentro deste repositório.
+#
+# Pré-requisitos no repositório consumidor (repositório PÚBLICO nos planos Free, Pro e Team):
+# 1. Criar o environment `production-sim` com required reviewers, `prevent_self_review: false`
+#    e política de branch restrita à `main` ANTES do primeiro deploy real:
+#      python3 scripts/setup-github.py --dry-run
+#      python3 scripts/setup-github.py --apply
+#    (Se também quiser disparar deploy por tag `v*`, adicione a regra de tag `v*` nas
+#     Deployment branches and tags do environment `production-sim` em Settings -> Environments.)
+# 2. Manter os PRs protegidos por `ci / test` e `policy-gate / gate` no ruleset da `main`,
+#    para que apenas commits já testados e revisados cheguem ao push na `main` que dispara o deploy.
+#
+# Sobre `permissions` em reusable workflows (regra oficial do GitHub Actions):
+# - Um reusable workflow só pode MANTER ou REDUZIR as permissões concedidas pelo workflow chamador
+#   (nunca elevar além do que o caller concedeu).
+#   Fonte: https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows
+# - Por isso:
+#   * No topo deste workflow mantemos o mínimo (`contents: read`), aplicado ao job `ci`.
+#   * Apenas no job `deploy` declaramos `permissions: contents: write`, para permitir que o
+#     job interno `release` de `reusable-deploy.yml` crie a tag e o GitHub Release.
+#   * Dentro de `reusable-deploy.yml`, o job `build` continua restrito a `contents: read`;
+#     somente o job `release` (após aprovação no `production-sim`) usa `contents: write`.
+#
+# Sobre `@v1` vs SHA completo:
+# - Em desenvolvimento, `@v1` recebe correções do template quando a tag `v1` é republicada.
+# - Em produção (e como resposta mais segura na prova GH-600), prefira fixar o SHA completo de
+#   40 caracteres do commit da tag, com comentário da versão:
+#     uses: KleberSouza/github-fabrica-template/.github/workflows/reusable-deploy.yml@<SHA-40-CHARS> # v1
+# - Detalhes em `docs/pin-sha.md`.
+#
+# Sobre segredos de provedores reais no futuro (ex.: Vercel, Render, Supabase):
+# - NUNCA coloque tokens ou senhas no código nem neste YAML.
+# - Configure-os como **environment secrets** dentro do environment `production-sim` em
+#   Settings -> Environments -> production-sim -> Environment secrets.
+# - O GitHub só entrega environment secrets ao job DEPOIS que um required reviewer clicar em
+#   "Review deployments -> Approve and deploy".
+
+name: Deploy
+
+on:
+  # Só roda deploy após merge na `main` (PRs nunca publicam).
+  push:
+    branches:
+      - main
+  # Permite disparar um deploy simulado manualmente (com versão SemVer opcional, ex.: v1.0.0).
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Versão SemVer opcional com prefixo v (ex. v1.0.0; vazio gera pré-release simulada)
+        type: string
+        required: false
+        default: ''
+
+# Não cancela um deploy já em andamento na mesma ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+# Menor privilégio no nível do workflow.
+permissions:
+  contents: read
+
+jobs:
+  # Revalida lint, testes e cobertura antes de empacotar o build para Release.
+  ci:
+    uses: KleberSouza/github-fabrica-template/.github/workflows/reusable-ci.yml@v1
+    with:
+      node-version-file: '.nvmrc'
+      install-command: 'pnpm install --frozen-lockfile'
+      lint-command: 'pnpm lint'
+      test-command: 'pnpm test:coverage'
+      coverage-file: 'coverage/coverage-summary.json'
+      coverage-core-path: 'packages/split-core'
+      coverage-core-min: 90
+      coverage-default-min: 70
+
+  # Deploy simulado: gera build + checksums + notas e pausa no environment `production-sim`.
+  # O GitHub Release só nasce depois do clique humano em "Review deployments -> Approve and deploy".
+  deploy:
+    needs: ci
+    # Necessário no caller para que o job interno `release` possa usar `contents: write`
+    # (o reusable workflow nunca pode elevar permissões acima do que o caller concedeu).
+    permissions:
+      contents: write
+    uses: KleberSouza/github-fabrica-template/.github/workflows/reusable-deploy.yml@v1
+    with:
+      node-version-file: '.nvmrc'
+      install-command: 'pnpm install --frozen-lockfile'
+      build-command: 'pnpm build'
+      artifacts-dir: 'dist'
+      artifact-patterns: '**/*'
+      version: ${{ inputs.version || '' }}
+      environment: 'production-sim'
+      dry-run: false

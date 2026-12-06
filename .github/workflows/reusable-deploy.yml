@@ -1,0 +1,315 @@
+# Workflow reutilizável de deploy simulado da fábrica (t0.7-deploy).
+#
+# Gera o build, empacota artefatos + checksums SHA-256 + notas em Markdown e, quando
+# liberado (`dry-run: false` em push na branch padrão ou tag `v*`), pausa no environment
+# protegido (`production-sim`) aguardando aprovação humana para publicar um GitHub Release.
+#
+# IMPORTANTE:
+# - Seguro por padrão: `dry-run` tem default `true` (não cria Release nem aciona environment).
+# - PR nunca publica (`should_release` sempre retorna false em eventos `pull_request`).
+# - Menor privilégio: `permissions` no topo concede apenas `contents: read` (usado pelo
+#   job `build`); `contents: write` é concedida SOMENTE ao job `release`.
+# - Regra de permissões de reusable workflows: um workflow chamado só pode manter ou
+#   restringir as permissões do caller (nunca elevar). Por isso o job chamador precisa
+#   declarar `permissions: contents: write` (veja `docs/exemplos/deploy-consumidor.yml`).
+# - Nenhum segredo fica hardcoded aqui: quando houver provedor real no futuro (ex.: hospedagem),
+#   os segredos ficam como environment secrets no `production-sim` e só são liberados ao job
+#   DEPOIS da aprovação humana em "Review deployments -> Approve and deploy".
+
+name: Reusable Deploy
+
+on:
+  workflow_call:
+    inputs:
+      build-command:
+        description: Comando de build obrigatório que gera os artefatos
+        type: string
+        required: true
+      install-command:
+        description: Comando opcional para instalar dependências antes do build
+        type: string
+        required: false
+        default: ''
+      working-directory:
+        description: Diretório de trabalho relativo à raiz do repositório
+        type: string
+        required: false
+        default: '.'
+      artifacts-dir:
+        description: Diretório (relativo ao working-directory) onde estão os artefatos gerados
+        type: string
+        required: false
+        default: 'dist'
+      artifact-patterns:
+        description: Padrões glob relativos (uma ou mais linhas/vírgulas) dos arquivos a empacotar
+        type: string
+        required: false
+        default: '**/*'
+      node-version:
+        description: Versão fixa do Node.js (vazio não configura Node)
+        type: string
+        required: false
+        default: ''
+      node-version-file:
+        description: Arquivo de versão do Node.js, como .nvmrc (vazio não usa arquivo)
+        type: string
+        required: false
+        default: ''
+      python-version:
+        description: Versão do Python a configurar (vazio não configura Python)
+        type: string
+        required: false
+        default: ''
+      version:
+        description: Versão SemVer explícita com prefixo v (ex. v1.2.3); vazio usa tag ou pré-release simulada
+        type: string
+        required: false
+        default: ''
+      environment:
+        description: Nome do environment protegido com required reviewers para o job release
+        type: string
+        required: false
+        default: 'production-sim'
+      dry-run:
+        description: Modo seguro por padrão (true não cria Release nem aciona o environment)
+        type: boolean
+        required: false
+        default: true
+    outputs:
+      version:
+        description: Versão SemVer resolvida para o pacote de release
+        value: ${{ jobs.build.outputs.version }}
+      release-url:
+        description: URL do GitHub Release publicado (vazio em dry-run ou quando pulado)
+        value: ${{ jobs.release.outputs.release-url }}
+
+# Menor privilégio no topo: o job `build` só precisa de leitura do repositório.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      version: ${{ steps.prep.outputs.version }}
+      prerelease: ${{ steps.prep.outputs.prerelease }}
+      release: ${{ steps.prep.outputs.release }}
+    steps:
+      # persist-credentials: false evita gravar o GITHUB_TOKEN no .git/config.
+      - name: Checkout do repositório
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configurar Node.js
+        if: inputs.node-version != '' || inputs.node-version-file != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          node-version-file: ${{ inputs.node-version-file }}
+
+      - name: Configurar Python
+        if: inputs.python-version != ''
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      # Comandos recebidos por inputs entram sempre via env: (nunca ${{ }} em run:).
+      - name: Instalar dependências
+        if: inputs.install-command != ''
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CMD: ${{ inputs.install-command }}
+        run: |
+          set -euo pipefail
+          bash -euo pipefail -c "$CMD"
+
+      - name: Executar build
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CMD: ${{ inputs.build-command }}
+        run: |
+          set -euo pipefail
+          bash -euo pipefail -c "$CMD"
+
+      # Segundo checkout sparse (somente .github/scripts do próprio template) via
+      # job.workflow_repository e job.workflow_sha, pois o contexto github aponta para o caller.
+      - name: Checkout dos scripts de deploy do template
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .factory-deploy
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Preparar versão, checksums, notas e decisão de release
+        id: prep
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          ARTIFACTS_DIR: ${{ inputs.artifacts-dir }}
+          ARTIFACT_PATTERNS: ${{ inputs.artifact-patterns }}
+          EXPLICIT_VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          TARGET_ENV: ${{ inputs.environment }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_FULL: ${{ github.ref }}
+          EVENT_NAME: ${{ github.event_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          BUNDLE_DIR="${RUNNER_TEMP}/release-bundle"
+          rm -rf "$BUNDLE_DIR"
+          mkdir -p "${BUNDLE_DIR}/files"
+
+          args=(
+            "--artifacts-dir" "$ARTIFACTS_DIR"
+            "--pattern" "$ARTIFACT_PATTERNS"
+            "--ref-name" "$REF_NAME"
+            "--sha" "$SHA"
+            "--repo" "$REPO"
+            "--run-url" "$RUN_URL"
+            "--checksums-file" "${BUNDLE_DIR}/SHA256SUMS"
+            "--notes-file" "${BUNDLE_DIR}/release-notes.md"
+            "--stage-dir" "${BUNDLE_DIR}/files"
+            "--output-file" "$GITHUB_OUTPUT"
+            "--summary-file" "$GITHUB_STEP_SUMMARY"
+            "--event-name" "$EVENT_NAME"
+            "--ref" "$REF_FULL"
+            "--default-branch" "${DEFAULT_BRANCH:-main}"
+            "--approver-note" "Aprovação humana obrigatória no environment '${TARGET_ENV}'."
+          )
+          if [[ -n "$EXPLICIT_VERSION" ]]; then
+            args+=("--version" "$EXPLICIT_VERSION")
+          fi
+          if [[ "$DRY_RUN" == "true" ]]; then
+            args+=("--dry-run")
+          fi
+
+          python3 "${GITHUB_WORKSPACE}/.factory-deploy/.github/scripts/release_prep.py" "${args[@]}"
+
+      - name: Enviar artefato release-bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-bundle
+          path: ${{ runner.temp }}/release-bundle
+          retention-days: 7
+          if-no-files-found: error
+
+  # Este job só executa quando `should_release` retornou `true` (dry-run=false em push/dispatch
+  # na branch padrão ou em tag `v*`). Em dry-run ou PR ele é PULADO (`skipped`), garantindo que
+  # o environment não seja acionado nem criado sem proteção.
+  #
+  # Quando liberado, o GitHub pausa o job em "Waiting" até um required reviewer clicar em
+  # "Review deployments -> Approve and deploy". Somente APÓS essa aprovação o job roda e
+  # recebe eventuais environment secrets configurados no `production-sim`.
+  release:
+    name: release
+    needs: build
+    if: needs.build.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    # Menor privilégio: `contents: write` é concedida SOMENTE aqui para criar o GitHub Release.
+    permissions:
+      contents: write
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ steps.publish.outputs.release-url }}
+    outputs:
+      release-url: ${{ steps.publish.outputs.release-url }}
+    steps:
+      - name: Baixar artefato release-bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-bundle
+          path: bundle
+
+      - name: Conferir checksums e criar GitHub Release
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+          TARGET_SHA: ${{ github.sha }}
+          REF_FULL: ${{ github.ref }}
+          TARGET_ENV: ${{ inputs.environment }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! -f "bundle/SHA256SUMS" || ! -f "bundle/release-notes.md" ]]; then
+            echo "::error::Artefato 'release-bundle' incompleto (SHA256SUMS ou release-notes.md ausente)."
+            exit 1
+          fi
+
+          # Valida a integridade SHA-256 dos artefatos baixados antes de publicar.
+          (
+            cd bundle/files
+            sha256sum -c ../SHA256SUMS
+          )
+
+          # Idempotência: se o Release ou a tag já existir (fora do push da própria tag),
+          # falha com mensagem clara e nunca sobrescreve.
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "::error::Release '${VERSION}' já existe em '${GH_REPO}'. Abortando para não sobrescrever."
+            exit 1
+          fi
+
+          if gh api "repos/${GH_REPO}/git/ref/tags/${VERSION}" >/dev/null 2>&1; then
+            if [[ "${REF_FULL}" != "refs/tags/${VERSION}" ]]; then
+              echo "::error::Tag '${VERSION}' já existe em '${GH_REPO}' e o disparo não partiu dela. Abortando para não sobrescrever."
+              exit 1
+            fi
+          fi
+
+          assets=()
+          while IFS= read -r line; do
+            [[ -z "$line" ]] && continue
+            rel="${line#*  }"
+            assets+=("bundle/files/${rel}")
+          done < bundle/SHA256SUMS
+
+          if [[ "${#assets[@]}" -eq 0 ]]; then
+            echo "::error::Nenhum arquivo de artefato listado em bundle/SHA256SUMS."
+            exit 1
+          fi
+
+          args=(
+            "$VERSION"
+            "${assets[@]}"
+            "bundle/SHA256SUMS"
+            "--title" "$VERSION"
+            "--notes-file" "bundle/release-notes.md"
+            "--target" "$TARGET_SHA"
+          )
+          if [[ "$PRERELEASE" == "true" ]]; then
+            args+=("--prerelease")
+          fi
+
+          # Por segurança do GitHub Actions, eventos criados com GITHUB_TOKEN (como este Release)
+          # não disparam novos workflow runs (`on: release`), evitando loops recursivos.
+          release_url="$(gh release create "${args[@]}")"
+          release_url="${release_url%%$'\n'*}"
+          echo "release-url=${release_url}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### GitHub Release publicado (deploy simulado)"
+            echo ""
+            echo "- **Versão**: \`${VERSION}\`"
+            echo "- **Pré-release**: \`${PRERELEASE}\`"
+            echo "- **Environment**: \`${TARGET_ENV}\`"
+            echo "- **URL**: ${release_url}"
+            echo "- **Aviso**: deploy simulado — nenhum site publicado."
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -171,6 +171,15 @@ Regras obrigatórias para todos os agentes neste repositório:
   - **`human`** ou **`escalated: true`** (2 falhas seguidas, risco `medium`/`high`/`critical`, falta de contrato/spec curta na via rápida, ou hard gate `deploy`/`critical`): **PARE imediatamente** e aguarde a aprovação humana no environment `factory-approval`.
 - **Proibições**: NUNCA tente baixar o `Risk Tier` escrevendo `low` no corpo do PR (a declaração só sobe o risco, nunca abaixa) nem tente editar `.factory/autonomy-policy.yml` ou `.factory/scripts/policy.py` sem autorização humana.
 
+### 13. Deploy simulado e releases (t0.7)
+
+- **Deploy é sempre humano (hard gate)**: a etapa `deploy` (`.github/workflows/reusable-deploy.yml`) exige aprovação humana obrigatória no environment `production-sim` (*required reviewers*), em qualquer *risk tier*.
+- **Proibições absolutas para agentes**:
+  - NUNCA aprove deployments no environment `production-sim` (nem tente contornar o gate).
+  - NUNCA crie nem envie tags Git de versão (`git tag`, `git push --tags`) nem crie, edite ou apague GitHub Releases (`gh release create/edit/delete`).
+  - NUNCA altere `dry-run: true` para `false` no `.github/workflows/ci.yml` do template nem coloque segredos/tokens no código ou nos workflows.
+- **Segurança no empacotamento**: artefatos coletados por `.github/scripts/release_prep.py` passam por verificação de escape (`..`, caminhos absolutos, symlinks para fora) e integridade `SHA256SUMS`; PRs nunca publicam release.
+
 ---
 
 ## 🛠️ Comandos úteis
@@ -387,5 +396,5 @@ Este projeto treina os 6 domínios do exame:
 
 ---
 
-**Versão**: t0.6-politica (5 dez 2026)  
+**Versão**: t0.7-deploy (5 dez 2026)  
 **Autor**: Kleber Souza (professor, estudando para o exame GH-600)
