@@ -1,0 +1,24 @@
+# .github/CODEOWNERS
+# Quem é dono de cada caminho crítico da fábrica. O último padrão que casa vence.
+#
+# Neste laboratório o ruleset NÃO exige "review de Code Owners" para o merge:
+# num repositório de uma pessoa só, o dono não consegue aprovar o próprio PR (e quem pede um PR
+# ao Copilot também não). Então este arquivo documenta os donos, mostra o escudo "owned by" no
+# GitHub e pede review automaticamente. O gate humano obrigatório é o environment
+# `factory-approval` (e `production-sim` no deploy).
+#
+# Para endurecer no futuro (time com 2+ pessoas): ligue "Require review from Code Owners" no ruleset.
+
+# O próprio CODEOWNERS, workflows, agents, skills, hooks e rulesets
+/.github/                 @KleberSouza
+# Políticas e scripts da fábrica
+/.factory/                @KleberSouza
+# Constituição do projeto
+/.specify/memory/         @KleberSouza
+# Contratos congelados das tarefas
+/specs/*/contracts/       @KleberSouza
+# Migrações de banco
+/supabase/migrations/     @KleberSouza
+# Regras para agentes e script administrativo
+/AGENTS.md                @KleberSouza
+/scripts/setup-github.py  @KleberSouza

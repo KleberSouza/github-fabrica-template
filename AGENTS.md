@@ -135,17 +135,25 @@ Toda ação importante deve ser **rastreável**. Isso significa:
 3. Qual gate passou?
 4. Quem aprovou?
 
-### 10. Guardrails
+### 10. Guardrails (t0.4)
 
-- **Hook `preToolUse`** (Copilot CLI): Barra ações proibidas antes de acontecerem.
-- **`tools` allowlist**: Cada agente só pode usar as ferramentas listadas no seu `.agent.md`.
-- **`permissions` mínimas**: Workflows com só o poder de que precisam.
-- **Required checks**: Merge só com testes verdes e policy-gate verde.
-- **Environments**: Gates humanos (`factory-approval`, `production-sim`).
+Regras obrigatórias para todos os agentes neste repositório:
 
-**Se o agente tentar fazer algo proibido**, o sistema responde:
-- No Copilot CLI: `{"permissionDecision":"deny","permissionDecisionReason":"Caminho crítico da fábrica: abra uma issue para um humano."}`
-- No PR: Check vermelho ou amarelo esperando aprovação no environment.
+- **Caminhos protegidos** (proibido criar, editar, mover ou apagar):
+  - `.github/**` (inclui `.github/hooks/`, workflows, agents, skills, CODEOWNERS, rulesets, instruções e `.github/copilot/settings*.json`)
+  - `.factory/**`
+  - `.specify/memory/**`
+  - `specs/*/contracts/**`
+  - `supabase/migrations/**`
+  - `AGENTS.md`
+  - `scripts/setup-github.py`
+  - `.claude/settings*.json`
+- **Hook `preToolUse`** (`.github/hooks/guard.json` -> `.github/hooks/scripts/guard.py`): bloqueia edições nos caminhos protegidos e comandos de shell perigosos antes da execução.
+- **Conduta ao receber bloqueio**: PARE imediatamente, repasse o motivo ao usuário e abra uma issue ou peça revisão humana. NUNCA tente contornar um bloqueio usando outro caminho (shell, script inline, redirecionamento, ferramenta MCP, etc.).
+- **Proibições absolutas**:
+  - NUNCA edite `.github/hooks/` nem tente desativar hooks (`disableAllHooks`, `.github/copilot/settings*.json`, `.claude/settings*.json`).
+  - NUNCA execute `git push --force` (ou `-f`, `--force-with-lease`, `+refspec`) nem faça push direto para `main` (ou `master`).
+- **Camadas complementares**: `tools` allowlist nos custom agents, `CODEOWNERS`, ruleset da `main` (`.github/rulesets/main-protection.json`), environments (`factory-approval`, `production-sim`) e checks de CI/policy-gate (próximas etapas).
 
 ---
 
@@ -218,7 +226,7 @@ gh auth login
 gh repo create MEU-APP --template SEU-USUARIO/github-fabrica-template --public
 
 # Importar ruleset
-gh api repos/SEU-USUARIO/MEU-APP/rulesets --method POST --input .factory/rulesets/main.json
+gh api repos/SEU-USUARIO/MEU-APP/rulesets --method POST --input .github/rulesets/main-protection.json
 
 # Ver status do CI
 gh run list
@@ -363,5 +371,5 @@ Este projeto treina os 6 domínios do exame:
 
 ---
 
-**Versão**: t0.3.1-skills (5 dez 2026)  
+**Versão**: t0.4-guardrails (5 dez 2026)  
 **Autor**: Kleber Souza (professor, estudando para o exame GH-600)
