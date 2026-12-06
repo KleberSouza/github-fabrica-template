@@ -4,6 +4,7 @@ relative_files = True
 source =
     .github/hooks/scripts
     .github/scripts
+    .factory/scripts
     scripts
 
 [report]

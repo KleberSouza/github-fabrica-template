@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Configura guardrails remotos no GitHub (ruleset e environments) via ``gh api``.
 
-Este script implementa a aplicação idempotente dos guardrails das etapas t0.4 e t0.5:
+Este script implementa a aplicação idempotente dos guardrails das etapas t0.4, t0.5 e t0.6:
 
 - Ruleset de proteção da branch padrão (por padrão ``.github/rulesets/main-protection.json``),
   aplicando sempre ``DEFAULT_REQUIRED_CHECKS`` (``ci / test``) em ``required_status_checks``
-  e aceitando checks adicionais via ``--require-check`` (repetível, sem duplicar).
+  e aceitando checks adicionais via ``--require-check`` (repetível, sem duplicar — por exemplo,
+  ``--require-check "policy-gate / gate"`` quando um app consumidor usar ``enforce: true``).
 - Environment ``factory-approval`` com revisor obrigatório e ``prevent_self_review: false``.
 - Environment ``production-sim`` com revisor obrigatório, ``prevent_self_review: false`` e
   política de branch restrita a ``main``.
@@ -60,6 +61,9 @@ RULESET_API_FIELDS: tuple[str, ...] = (
     "conditions",
     "rules",
 )
+# Checks obrigatórios padrão do template. Em apps consumidores que habilitarem o
+# policy-gate com `enforce: true`, passe `--require-check "policy-gate / gate"` na CLI
+# (não incluído aqui porque o próprio template roda o policy-gate em modo report-only).
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = ("ci / test",)
 
 
@@ -583,7 +587,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         metavar="CONTEXT",
         help=(
             "Adiciona um status check obrigatório extra ao ruleset "
-            f"(pode ser repetido; padrão sempre incluído: {', '.join(DEFAULT_REQUIRED_CHECKS)})."
+            f"(pode ser repetido; padrão sempre incluído: {', '.join(DEFAULT_REQUIRED_CHECKS)}; "
+            "em apps consumidores com policy-gate em enforce: true, passe "
+            "'--require-check \"policy-gate / gate\"')."
         ),
     )
     parser.add_argument(
@@ -724,8 +730,8 @@ def main(argv: Sequence[str] | None = None, runner: Runner | None = None) -> int
     )
     if is_private:
         print(
-            "[AVISO] Repositório privado detectado: no plano GitHub Free, environments e "
-            "required reviewers funcionam apenas em repositórios públicos."
+            "[AVISO] Repositório privado detectado: nos planos GitHub Free, Pro e Team, "
+            "required reviewers de environments funcionam apenas em repositórios públicos."
         )
 
     counters = {"planned": 0, "applied": 0, "noop": 0}

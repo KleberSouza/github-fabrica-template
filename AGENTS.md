@@ -162,6 +162,15 @@ Regras obrigatórias para todos os agentes neste repositório:
 - **Proteção dos workflows**: NUNCA edite `.github/workflows/` nem `.github/dependabot.yml` sem issue e autorização humana (ambos já são caminhos protegidos em `.github/**`).
 - **Integridade dos testes e cobertura**: NUNCA desligue, pule (`skip`) ou enfraqueça testes nem reduza os limiares de cobertura (90% núcleo / 70% resto) para fazer o CI passar.
 
+### 12. Política de autonomia e policy-gate (t0.6)
+
+- **Política versionada**: as regras de autonomia vivem em `.factory/autonomy-policy.yml` e são avaliadas por `.factory/scripts/policy.py` no workflow `.github/workflows/reusable-policy-gate.yml` (check consolidado: `policy-gate / gate`). O gate lê a política **sempre da branch base (`main`)** e é *fail-closed* (política ausente ou inválida → `human`).
+- **Como ler a decisão**: consulte o **Job Summary** do job `policy-gate / evaluate` (ou rode `policy.py` localmente) para ver `decision` (`auto`, `human` ou `blocked`), `tier`, `lane`, `stage`, `escalated` e os motivos.
+- **Conduta obrigatória conforme a decisão (regra das 2 tentativas)**:
+  - **`blocked`** (CI falhou abaixo de `max_retries: 2`): leia o log da falha no CI, corrija o código/testes e reenvie no PR (sem chamar humano).
+  - **`human`** ou **`escalated: true`** (2 falhas seguidas, risco `medium`/`high`/`critical`, falta de contrato/spec curta na via rápida, ou hard gate `deploy`/`critical`): **PARE imediatamente** e aguarde a aprovação humana no environment `factory-approval`.
+- **Proibições**: NUNCA tente baixar o `Risk Tier` escrevendo `low` no corpo do PR (a declaração só sobe o risco, nunca abaixa) nem tente editar `.factory/autonomy-policy.yml` ou `.factory/scripts/policy.py` sem autorização humana.
+
 ---
 
 ## 🛠️ Comandos úteis
@@ -378,5 +387,5 @@ Este projeto treina os 6 domínios do exame:
 
 ---
 
-**Versão**: t0.5-ci (5 dez 2026)  
+**Versão**: t0.6-politica (5 dez 2026)  
 **Autor**: Kleber Souza (professor, estudando para o exame GH-600)

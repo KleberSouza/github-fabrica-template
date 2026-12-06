@@ -2,6 +2,7 @@
 
 > **Constitution** = As leis inegociáveis do projeto. Toda etapa seguinte (spec, plan, tasks, implement) precisa respeitar esses princípios.
 
+**Versão**: 1.0.1 (t0.6-politica)  
 **Última atualização**: 5 dez 2026  
 **Status**: Base do template (será customizada para cada app na etapa a1)
 
@@ -46,7 +47,7 @@
 
 **Como aplicar**:
 - Todo merge passa pelo CI (testes, lint, build) como required check
-- Required checks do ruleset: `ci / test`, `ci / lint`, `ci / build`, `policy-gate`
+- Required checks do ruleset: `ci / test` (obrigatório hoje), `ci / contract` (quando o app definir `contract-command`) e `policy-gate / gate` (nos apps com `enforce: true`)
 - Merge só com checks verdes
 - Se um commit quebrar a main, reverter imediatamente ou consertar em < 1 hora
 

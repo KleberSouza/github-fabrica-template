@@ -492,7 +492,7 @@ def test_private_repo_warns_only_in_dry_run(capsys):
     assert rc == 0
     assert runner.writes() == []
     assert "[AVISO]" in out
-    assert "Free" in out
+    assert "Free, Pro e Team" in out
 
 
 def test_gh_missing_or_unauthenticated_returns_2(capsys):
@@ -547,7 +547,9 @@ def test_cli_help_renders_without_error(capsys):
     assert excinfo.value.code == 0
     out = capsys.readouterr().out
     assert "--require-check" in out
+    assert "policy-gate / gate" in out
     assert "--apply" in out
+    assert sg.DEFAULT_REQUIRED_CHECKS == ("ci / test",)
 
 
 def test_validate_ruleset_covers_optional_field_errors():

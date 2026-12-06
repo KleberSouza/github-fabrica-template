@@ -1,0 +1,48 @@
+# .factory/autonomy-policy.yml
+# Política de autonomia da fábrica (policy-as-code).
+# O policy-gate lê este arquivo SEMPRE da branch base (main),
+# nunca da branch do PR/agente: assim o agente não muda a regra do jogo.
+# Avaliada pelo script Python em .factory/scripts/policy.py.
+version: 1
+
+# Tier padrão aplicado quando um arquivo alterado não casa com nenhuma regra em path_rules.
+default_tier: medium
+
+risk_tiers:
+  low:      "Texto, estilo, documentação. Não muda regra de negócio."
+  medium:   "Código novo ou alterado fora das regras de cálculo."
+  high:     "Regras de divisão, banco de dados, contratos de API."
+  critical: "Pipeline, agentes, hooks, política, constitution, executor."
+
+path_rules:
+  - { tier: critical, paths: [".github/**", ".factory/**", ".specify/memory/**"] }
+  - { tier: high,     paths: ["packages/split-core/**", "supabase/migrations/**", "specs/*/contracts/**"] }
+  - { tier: medium,   paths: ["apps/api/**", "apps/web/src/**"] }
+  - { tier: low,      paths: ["**/*.md", "apps/web/messages/**", "apps/web/src/**/*.css"] }
+
+quality:
+  tests_pass: true
+  coverage_min: { "packages/split-core": 90, default: 70 }
+  analyze_max_severity: medium
+  clarify_required_from: high
+  max_retries: 2
+
+# Via rápida (fast lane): só para low. Mantém um contrato escrito e uma spec curta
+# ("pronto" continua verificável), mas não paga o custo do fluxo completo.
+fast_lane:
+  when: low
+  require: [issue_contract, short_spec]
+  skip: [clarify, analyze, full_plan, tasks]
+
+stages:
+  spec_approval: { low: auto,  medium: auto,  high: human, critical: human }
+  plan_approval: { low: auto,  medium: human, high: human, critical: human }
+  implement:     { low: auto,  medium: auto,  high: auto,  critical: human }
+  merge_review:  { low: auto,  medium: human, high: human, critical: human }
+  deploy:        { low: human, medium: human, high: human, critical: human }
+
+# Hard gates: a política NÃO consegue afrouxar (o avaliador e o GitHub garantem).
+hard_gates:
+  - "Quando a decisão é human, o policy-gate usa o environment factory-approval"
+  - "Deploy: environment production-sim com required reviewers (build + GitHub Release)"
+  - "Prevent self-reviews nos environments fica DESLIGADO: o dono precisa poder aprovar o próprio job"

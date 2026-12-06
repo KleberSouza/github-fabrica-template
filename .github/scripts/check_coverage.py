@@ -11,8 +11,9 @@ Suporta automaticamente dois formatos JSON de cobertura:
 A cobertura é calculada por **agregação de linhas** (soma de linhas cobertas dividida pela
 soma do total de linhas do grupo), e nunca por média simples dos percentuais de cada arquivo.
 
-Quando ``--core-path`` é informado, os arquivos são divididos em dois grupos:
-- **Núcleo**: arquivos cujo caminho relativo começa pelo prefixo informado (limiar ``--core-min``).
+Quando ``--core-path`` é informado (um prefixo ou vários separados por vírgula), os
+arquivos são divididos em dois grupos:
+- **Núcleo**: arquivos cujo caminho relativo começa por algum dos prefixos informados (limiar ``--core-min``).
   Se nenhuma linha for encontrada no núcleo, o resultado é falha explícita.
 - **Resto**: todos os demais arquivos (limiar ``--default-min``).
   Se não houver linhas no resto, o status é ``n/a (ok)``.
@@ -143,11 +144,28 @@ def normalize_path(raw_path: str, root: Path | str | None = None) -> str:
     return "" if norm == "." else norm
 
 
+def _parse_core_prefixes(core_path: str | None) -> tuple[str, ...]:
+    """Extrai um ou mais prefixos de núcleo separados por vírgula, sem duplicatas."""
+    if not core_path:
+        return ()
+    prefixes: list[str] = []
+    for raw in core_path.split(","):
+        norm = _normalize_prefix(raw)
+        if norm and norm not in prefixes:
+            prefixes.append(norm)
+    return tuple(prefixes)
+
+
 def _matches_core_prefix(rel_path: str, core_prefix: str) -> bool:
     """Verifica se ``rel_path`` pertence ao prefixo do núcleo (respeitando fronteira de segmento)."""
     if not core_prefix:
         return False
     return rel_path == core_prefix or rel_path.startswith(core_prefix + "/")
+
+
+def _matches_any_core_prefix(rel_path: str, core_prefixes: Sequence[str]) -> bool:
+    """Verifica se ``rel_path`` pertence a pelo menos um dos prefixos do núcleo."""
+    return any(_matches_core_prefix(rel_path, prefix) for prefix in core_prefixes)
 
 
 # --------------------------------------------------------------------------------------
@@ -262,7 +280,7 @@ def aggregate(
     core_path: str | None = None,
 ) -> tuple[GroupStats, GroupStats | None, GroupStats]:
     """Agrega linhas cobertas e totais para Total geral, Núcleo (opcional) e Resto/Geral."""
-    norm_core = _normalize_prefix(core_path or "")
+    core_prefixes = _parse_core_prefixes(core_path)
 
     total_cov = sum(f.covered for f in files)
     total_lines = sum(f.total for f in files)
@@ -273,7 +291,7 @@ def aggregate(
         files=len(files),
     )
 
-    if not norm_core:
+    if not core_prefixes:
         general_stats = GroupStats(
             name="Geral",
             covered=total_cov,
@@ -282,11 +300,12 @@ def aggregate(
         )
         return total_stats, None, general_stats
 
-    core_files = [f for f in files if _matches_core_prefix(f.path, norm_core)]
-    rest_files = [f for f in files if not _matches_core_prefix(f.path, norm_core)]
+    core_files = [f for f in files if _matches_any_core_prefix(f.path, core_prefixes)]
+    rest_files = [f for f in files if not _matches_any_core_prefix(f.path, core_prefixes)]
+    core_label = ", ".join(core_prefixes)
 
     core_stats = GroupStats(
-        name=f"Núcleo ({norm_core})",
+        name=f"Núcleo ({core_label})",
         covered=sum(f.covered for f in core_files),
         total=sum(f.total for f in core_files),
         files=len(core_files),
@@ -477,7 +496,10 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--core-path",
         default="",
-        help="Prefixo de caminho relativo do grupo núcleo (ex.: packages/split-core).",
+        help=(
+            "Um ou mais prefixos de caminho relativo do grupo núcleo separados por vírgula "
+            "(ex.: packages/split-core ou .github/hooks/scripts,.factory/scripts)."
+        ),
     )
     parser.add_argument(
         "--core-min",

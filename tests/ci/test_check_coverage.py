@@ -424,3 +424,61 @@ def test_normalize_path_and_direct_parser_errors():
         cc.parse_istanbul({})
     with pytest.raises(ValueError):
         cc.parse_coveragepy({})
+
+
+def test_aggregate_multiple_comma_separated_core_paths():
+    files = [
+        cc.FileCoverage(".github/hooks/scripts/guard.py", 95, 100),
+        cc.FileCoverage(".factory/scripts/policy.py", 95, 100),
+        cc.FileCoverage(".factory/scripts-extra/other.py", 10, 10),
+        cc.FileCoverage("scripts/setup-github.py", 80, 100),
+    ]
+    total, core, rest = cc.aggregate(
+        files,
+        core_path=" .github/hooks/scripts , ./.factory/scripts/ , .github/hooks/scripts ",
+    )
+
+    assert core is not None
+    assert core.name == "Núcleo (.github/hooks/scripts, .factory/scripts)"
+    assert (core.covered, core.total, core.files) == (190, 200, 2)
+    assert (rest.covered, rest.total, rest.files) == (90, 110, 2)
+    assert (total.covered, total.total, total.files) == (280, 310, 4)
+
+
+def test_main_accepts_multiple_core_paths_separated_by_comma(tmp_path, capsys):
+    data = {
+        "files": {
+            ".github/hooks/scripts/guard.py": {
+                "summary": {"covered_lines": 92, "num_statements": 100, "percent_covered": 92.0}
+            },
+            ".factory/scripts/policy.py": {
+                "summary": {"covered_lines": 94, "num_statements": 100, "percent_covered": 94.0}
+            },
+            "scripts/setup-github.py": {
+                "summary": {"covered_lines": 75, "num_statements": 100, "percent_covered": 75.0}
+            },
+        }
+    }
+    cov_file = tmp_path / "coverage.json"
+    cov_file.write_text(json.dumps(data), encoding="utf-8")
+    out_file = tmp_path / "out.txt"
+
+    rc = cc.main(
+        [
+            "--file",
+            str(cov_file),
+            "--core-path",
+            ".github/hooks/scripts,.factory/scripts",
+            "--core-min",
+            "90",
+            "--default-min",
+            "70",
+            "--output-file",
+            str(out_file),
+        ]
+    )
+    stdout = capsys.readouterr().out
+
+    assert rc == 0
+    assert "Núcleo (.github/hooks/scripts, .factory/scripts)" in stdout
+    assert "core-coverage=93.00\n" in out_file.read_text(encoding="utf-8")

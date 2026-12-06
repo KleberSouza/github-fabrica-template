@@ -53,7 +53,7 @@ on:
         required: false
         default: ''
       coverage-core-path:
-        description: Prefixo relativo dos arquivos de núcleo (ex. packages/split-core)
+        description: Prefixo relativo (ou lista separada por vírgula) dos arquivos de núcleo (ex. packages/split-core ou .github/hooks/scripts,.factory/scripts)
         type: string
         required: false
         default: ''

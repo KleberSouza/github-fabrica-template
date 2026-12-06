@@ -1,0 +1,70 @@
+# Exemplo de workflow de CI + policy-gate para um repositório consumidor (ex.: conta-bar).
+#
+# Copie este arquivo para `.github/workflows/ci.yml` no repositório do seu app.
+# Ele permanece em `docs/exemplos/` aqui no template para não executar dentro deste repositório.
+#
+# Pré-requisitos no repositório consumidor (público nos planos Free, Pro e Team):
+# 1. Criar o environment `factory-approval` com required reviewers (Prevent self-review DESLIGADO)
+#    antes de habilitar `enforce: true` — use `python3 scripts/setup-github.py --apply`.
+# 2. Adicionar o check `policy-gate / gate` como required status check no ruleset:
+#      python3 scripts/setup-github.py --require-check "policy-gate / gate" --apply
+#
+# Sobre `@v1` vs SHA completo:
+# - Em desenvolvimento, `@v1` recebe correções do template ao republicar a tag `v1`.
+# - Em produção (e na prova GH-600), prefira fixar o SHA completo de 40 caracteres:
+#     uses: KleberSouza/github-fabrica-template/.github/workflows/reusable-policy-gate.yml@<SHA-40-CHARS> # v1
+# - Detalhes em `docs/pin-sha.md`.
+
+name: CI
+
+on:
+  # Inclua `edited` e `labeled` para o policy-gate reavaliar quando o corpo do PR
+  # (Issue, Spec, Risk Tier, Lane) ou labels forem atualizados.
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled]
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Gera os checks `ci / test` (required) e `ci / contract` (quando contract-command está preenchido).
+  ci:
+    uses: KleberSouza/github-fabrica-template/.github/workflows/reusable-ci.yml@v1
+    with:
+      node-version-file: '.nvmrc'
+      install-command: 'npm ci'
+      lint-command: 'npm run lint'
+      test-command: 'npm test -- --coverage --coverageReporters=json-summary'
+      coverage-file: 'coverage/coverage-summary.json'
+      coverage-core-path: 'packages/split-core'
+      coverage-core-min: 90
+      coverage-default-min: 70
+      contract-command: 'npm run test:contract'
+
+  # Gera os checks `policy-gate / evaluate`, `policy-gate / human-approval` (quando human)
+  # e `policy-gate / gate` (o required status check a incluir no ruleset).
+  policy-gate:
+    needs: ci
+    # `if: always()` garante que o gate rode mesmo se o CI falhar, para aplicar a regra
+    # de retentativas (`blocked` na 1ª falha; `human` + `escalated` após max_retries=2).
+    if: always()
+    # O reusable workflow só pode manter ou restringir permissões concedidas pelo caller.
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    uses: KleberSouza/github-fabrica-template/.github/workflows/reusable-policy-gate.yml@v1
+    with:
+      policy-path: '.factory/autonomy-policy.yml'
+      ci-workflow: 'ci.yml'
+      ci-result: ${{ needs.ci.result }}
+      approval-environment: 'factory-approval'
+      enforce: true
