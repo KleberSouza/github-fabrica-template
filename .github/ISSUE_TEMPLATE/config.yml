@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📚 Documentação da Fábrica
+    url: https://github.com/KleberSouza/github-fabrica-template/blob/main/README.md
+    about: Consulte o README para entender o fluxo da fábrica, pré-requisitos e conceitos
+  - name: 🎓 Lições das Etapas
+    url: https://github.com/KleberSouza/github-fabrica-template/tree/main/docs/etapas
+    about: Leia as lições de cada etapa (t0.1, t0.2, etc.) para aprender conceitos e ver exemplos
+  - name: 🔧 Plano de Estudos GH-600
+    url: https://cursor.com/canvas/store-d99b43c3-e3ce-4940-b5af-1eac58f696fd/89ad2774-0946-4d4f-b4a8-3493a82d1364
+    about: Plano de estudos completo para o exame GitHub GH-600 (6 domínios)

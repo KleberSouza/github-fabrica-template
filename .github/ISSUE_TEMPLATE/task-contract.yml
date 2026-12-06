@@ -1,0 +1,109 @@
+name: 📋 Contrato de Tarefa
+description: Pedido de trabalho para a fábrica (humano ou agente). Define o que entra, o que sai e como saber que ficou pronto.
+title: "[Tarefa]: "
+labels: ["factory", "contract"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## 📋 Contrato de Tarefa
+        
+        Um **contrato** é um acordo escrito **antes** do trabalho começar. Ele transforma "acho que está bom" em "o teste passou".
+        
+        Preencha todos os campos obrigatórios abaixo. Este formulário não permite abrir a issue com campos vazios.
+
+  - type: textarea
+    id: inputs
+    attributes:
+      label: Inputs
+      description: O que a tarefa recebe. Liste as entradas, dados de entrada, dependências ou contexto necessário.
+      placeholder: |
+        Ex.: 
+        - Pessoas (Ana, Bruno, Carla)
+        - Itens com preço e quantidade
+        - Taxa de serviço (opcional, 10%)
+        - Couvert artístico (R$ 15,00 por pessoa)
+    validations:
+      required: true
+
+  - type: textarea
+    id: outputs
+    attributes:
+      label: Outputs
+      description: O que deve existir no fim. Descreva as saídas, artefatos, telas, APIs ou comportamentos esperados.
+      placeholder: |
+        Ex.:
+        - Resumo por pessoa com subtotal dos itens, couvert, taxa e total
+        - Endpoint `/bills/:id/summary` retornando JSON
+        - Tela mostrando a divisão
+    validations:
+      required: true
+
+  - type: textarea
+    id: success_criteria
+    attributes:
+      label: Success Criteria
+      description: Critérios verificáveis de pronto. Um critério por linha. Esses critérios viram testes automatizados.
+      placeholder: |
+        Um critério por linha:
+        - Soma das partes = total da conta (nenhum centavo some)
+        - Taxa de 10% calculada sobre (itens + couvert)
+        - Centavos que sobram distribuídos em ordem alfabética
+        - Item sem consumidor é rejeitado com erro de validação
+        - Todos os testes passam com 90% de cobertura no core
+    validations:
+      required: true
+
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of Scope
+      description: O que **não** faz parte desta tarefa. Seja explícito sobre o que fica de fora para evitar mal-entendidos.
+      placeholder: |
+        Ex.:
+        - Login de usuários
+        - Pagamento via PIX
+        - Histórico de contas anteriores
+        - Descontos e cupons
+        - Gorjeta livre (diferente da taxa de serviço)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: risk_tier
+    attributes:
+      label: Risk Tier
+      description: Nível de risco da mudança. Define quanta supervisão humana ela exige.
+      options:
+        - low
+        - medium
+        - high
+        - critical
+    validations:
+      required: true
+
+  - type: dropdown
+    id: lane
+    attributes:
+      label: Lane (Via)
+      description: Via rápida (fast) = spec curta, sem clarify/plan/tasks. Via normal = fluxo completo.
+      options:
+        - fast (via rápida, só para risk tier low)
+        - normal (fluxo completo)
+      default: 1
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ---
+        
+        ## 🎯 O que acontece depois?
+        
+        1. **Constitution**: O agente propõe os princípios do projeto (se for a primeira tarefa)
+        2. **Specify**: O agente escreve a especificação (o quê e por quê)
+        3. **Via rápida** (risk tier `low`): Spec curta → Implement → CI → Review → Deploy
+        4. **Via normal** (risk tier `medium`/`high`/`critical`): Clarify → Plan → Tasks → Implement → CI → Review → Deploy
+        
+        Para cada **Success Criterion**, haverá pelo menos um **teste automatizado**.
