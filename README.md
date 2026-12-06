@@ -1,2 +1,388 @@
 # github-fabrica-template
-Template base de uma fábrica de agentes de IA (spec-kit + GitHub) — laboratório GH-600
+
+**Fábrica de Agentes de IA para desenvolvimento spec-driven com GitHub Copilot**
+
+> Template base para construir aplicações com agentes de IA, contratos escritos, gates de qualidade e pipelines automatizados. Material de estudo para o exame GitHub GH-600.
+
+---
+
+## 📖 O que é esta fábrica?
+
+Imagine uma fábrica de carros. Existe a **planta da fábrica** (a linha de montagem, as fichas técnicas, os inspetores de qualidade) e existe o **carro** que sai dela. Aqui é a mesma ideia:
+
+- **Este repositório (`github-fabrica-template`)** = a planta da fábrica
+- **O app que você cria a partir dele** = o carro (exemplo: `github-fabrica-template-conta-bar`)
+
+A fábrica organiza o trabalho de agentes de IA em etapas claras, com **contratos escritos** (o que entra, o que sai, como saber que ficou pronto), **gates de qualidade** (pontos onde o trabalho só passa se atender os critérios), **pipelines de CI/CD** (testes, lint, build e deploy automatizados) e **observabilidade** (você consegue responder, depois, o que aconteceu e por quê).
+
+### Por que "fábrica"?
+
+Porque ela tem **duas formas de reaproveitamento**:
+
+1. **Copiado uma vez**: Quando você cria um app novo a partir deste template, ele recebe todos os arquivos (agentes, instruções, hooks, templates, política, executor). Ajustes no template não chegam automaticamente ao app — você precisa copiar de novo ou abrir um PR de sincronização.
+
+2. **Chamado sempre**: Os pipelines de CI/CD ficam em **reusable workflows** (arquivos YAML reutilizáveis). O app chama esses workflows com `@v1` (uma tag de versão). Quando você corrige o template e republica a tag, **todos os apps passam a usar a correção** sem precisar mudar nada.
+
+### Onde o agente trabalha?
+
+O **executor** (quem executa as etapas de agente) é **configurável**. Neste laboratório, o executor é `local`: você usa o **VS Code** (agent mode) ou o **Copilot CLI**, ambos incluídos no **Copilot Free**. No futuro, o executor pode ser `copilot-cloud` (Copilot in the cloud, que exige plano pago) ou `cursor-cloud` (agentes na nuvem do Cursor). O pipeline é o mesmo; muda só onde o agente roda.
+
+---
+
+## 🏗️ Arquitetura: dois repositórios
+
+Este laboratório tem **dois repositórios públicos** na sua conta pessoal:
+
+| Repositório | O que é | Para quê |
+|-------------|---------|----------|
+| **`github-fabrica-template`** | Template base | A planta da fábrica: agentes, instruções, hooks, templates, política, workflows reutilizáveis |
+| **`github-fabrica-template-conta-bar`** | App de exemplo | O primeiro "carro": aplicação real que divide a conta de um bar entre amigos |
+
+### Por que públicos?
+
+Ambos são públicos porque os **required reviewers** dos environments (gates humanos) só funcionam em repositórios públicos nos planos Free, Pro e Team. Além disso, o laboratório pode ser usado como material de ensino.
+
+### Como criar um app a partir do template
+
+1. No GitHub, vá ao repositório `github-fabrica-template`
+2. Clique em **Use this template** → **Create a new repository**
+3. Nomeie o novo repositório (ex.: `github-fabrica-template-conta-bar`)
+4. Clone o novo repositório na sua máquina:
+   ```bash
+   gh repo clone SEU-USUARIO/github-fabrica-template-conta-bar
+   cd github-fabrica-template-conta-bar
+   ```
+5. Configure o executor no arquivo `.factory/executor.yml` (já vem como `local`)
+6. Importe o ruleset da branch `main` (ver documentação de cada etapa)
+7. Crie os environments `factory-approval` e `production-sim` em Settings
+8. Abra sua primeira issue usando o template **Contrato de tarefa**
+
+---
+
+## 🗺️ Mapa das etapas de implementação
+
+A fábrica é implementada **incrementalmente**, etapa por etapa. Cada etapa termina com uma **git tag** (etiqueta de versão), para você poder voltar e ver exatamente como estava naquele ponto.
+
+### Etapas do template (t0.1 a t0.8)
+
+| Tag | O que entrega | Como validar |
+|-----|---------------|--------------|
+| **`t0.1-esqueleto`** | README, AGENTS.md, `specify init` com `--commands` | Os prompts do spec-kit aparecem no Copilot Free; skills não são exigidas |
+| **`t0.2-contratos`** | Issue form, PR template, constitution base | Abrir uma issue de teste |
+| **`t0.3-agentes`** | 3 custom agents (planner, implementer, reviewer), instruções, `executor.yml` = local | O reviewer não consegue editar; handoff planner → implementer funciona no VS Code |
+| **`t0.4-guardrails`** | Hooks, CODEOWNERS, ruleset JSON (0 aprovações), environments | Provocar um `deny` do guard no Copilot CLI; um job de teste pausa no environment e você consegue aprovar |
+| **`t0.5-ci`** | `reusable-ci.yml` + caller de exemplo com `@v1` + `docs/pin-sha.md` | Check verde chamado de outro repo público via `@v1` |
+| **`t0.6-politica`** | Política em Python, via rápida e `reusable-policy-gate.yml` | Cenários A, B e C com PRs falsos; B e C esperam no `factory-approval` |
+| **`t0.7-deploy`** | `reusable-deploy.yml`: build + GitHub Release no `production-sim` | O Release só nasce depois do Approve and deploy |
+| **`t0.8-traces`** | Scripts Python, artifact, comentário no PR e publicação na branch `factory-data` | As 4 perguntas respondidas num PR; o trace permanece na branch depois |
+
+### Etapas do app (a1 a a7)
+
+Depois que o template está pronto, você cria o app `conta-bar` e o faz passar pela linha de montagem:
+
+| Tag | O que entrega | Como validar |
+|-----|---------------|--------------|
+| **`a1-constitution`** | App criado do template; constitution do app | Mudança na constitution passa pelo `factory-approval` |
+| **`a2-spec`** | `specify` + `clarify` da conta do bar | Spec aprovada no `factory-approval` |
+| **`a3-plano`** | `plan`, `tasks`, `analyze`; PR de plano | Plano na main depois do environment |
+| **`a4-split-core`** | Cálculo e testes no executor local (`implement` fase 1) | Testes: soma 149,60, taxa sobre o couvert, R$ 50,00 / 3 em ordem alfabética |
+| **`a5-api-db`** | NestJS + migrations Supabase, ainda no executor local | Teste de contrato verde |
+| **`a6-web`** | Tela Next.js | Exemplo Ana, Bruno e Carla na tela, com totais 51,70 / 51,70 / 46,20 |
+| **`a7-release`** | Deploy simulado: build + GitHub Release aprovado | Release visível na aba Releases |
+
+### Tag final
+
+- **`t1.0`**: Ajustes aprendidos com o app + republicação da tag `v1`
+
+---
+
+## 🛠️ Pré-requisitos
+
+### O que você precisa instalar
+
+| Ferramenta | Para quê | Incluído no Copilot Free? |
+|------------|----------|---------------------------|
+| **GitHub Copilot** | Agent mode, CLI, prompts do spec-kit | ✅ Sim (2.000 completions/mês) |
+| **VS Code** + extensão GitHub Copilot | Agent mode e handoffs entre agentes | ✅ Sim |
+| **Copilot CLI** | `specify workflow run` e hooks com garantia oficial | ✅ Sim |
+| **Python 3.11+** e **uv** | spec-kit e scripts da fábrica (política e traces) | ➖ Precisa instalar |
+| **Node.js** (versão LTS) | Next.js e NestJS (para o app `conta-bar`) | ➖ Precisa instalar |
+| **Docker** e **Supabase CLI** | Postgres local, migrations e seed | ➖ Precisa instalar |
+| **gh** (GitHub CLI) e **git** | Criar repos, importar ruleset, abrir PRs, ver runs | ➖ Precisa instalar |
+| **jq** | O script do hook guard lê JSON | ➖ Precisa instalar |
+
+### Comandos de instalação
+
+```bash
+# Python e uv (gerenciador de pacotes)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# spec-kit CLI
+uv tool install specify-cli
+
+# Node.js (use o instalador oficial ou nvm)
+# https://nodejs.org/
+
+# Docker Desktop
+# https://www.docker.com/products/docker-desktop/
+
+# Supabase CLI
+brew install supabase/tap/supabase  # macOS
+# ou siga https://supabase.com/docs/guides/cli
+
+# GitHub CLI
+brew install gh  # macOS
+# ou siga https://cli.github.com/
+
+# jq
+brew install jq  # macOS
+sudo apt install jq  # Linux
+```
+
+### Sobre o Copilot Free
+
+O **Copilot Free** inclui:
+- ✅ **Agent mode** no editor (planeje, edite arquivos, rode comandos)
+- ✅ **Copilot CLI** (onde os hooks têm garantia oficial de disparar)
+- ✅ **MCP** (Model Context Protocol, para ligar ferramentas e dados externos)
+- ✅ **Instruções personalizadas** (`copilot-instructions.md`, `*.instructions.md`)
+- ✅ **Prompt files** (`.prompt.md`, usados neste laboratório)
+- ✅ Limite: 2.000 completions por mês, seleção automática de modelo, cota de créditos de IA
+
+O **Copilot Free NÃO inclui**:
+- ❌ **Copilot in the cloud** (cloud agent, que exige plano pago ou Pro via Education)
+- ❌ **Chat skills no IDE** (por isso usamos o layout de `--commands`, não de skills)
+- ❌ Resumos de PR, escolha manual de modelo
+
+**Fonte**: https://docs.github.com/en/copilot/get-started/plans
+
+> **Nota sobre o Copilot Pro gratuito para professores**: Professores verificados no GitHub Education podem ter acesso gratuito ao Copilot Pro. A elegibilidade é reavaliada mensalmente e não é automática. Veja https://docs.github.com/en/education/about-github-education/github-education-for-teachers/about-github-education-for-teachers. Este laboratório **não depende** dessa inscrição.
+
+---
+
+## 🎯 Fluxo de trabalho: da issue ao deploy
+
+```mermaid
+flowchart TD
+    I[Issue com contrato] --> C[constitution]
+    C --> S[specify]
+    S -->|risco low: via rápida| IM[implement + converge<br/>executor local]
+    S -->|risco medium/high/critical| CL[clarify]
+    CL --> G1{Gate: spec<br/>factory-approval}
+    G1 -->|aprovada| P[plan]
+    P --> G2{Gate: plan<br/>factory-approval}
+    G2 -->|aprovado| T[tasks + analyze]
+    T --> MP[merge do PR de plano]
+    MP --> IM
+    IM --> CI[CI + policy-gate]
+    CI --> R{Review<br/>factory-approval se human}
+    R --> M[merge]
+    M --> D{Deploy: build + Release<br/>production-sim}
+    G1 -->|ajustar| S
+    G2 -->|ajustar| P
+    R -->|pedir mudanças| IM
+```
+
+### O que acontece em cada etapa
+
+1. **Issue com contrato**: Você abre uma issue usando o formulário **Contrato de tarefa**, preenchendo Inputs, Outputs, Success criteria, Out of scope e Risk tier.
+
+2. **Constitution**: O agente `planner` propõe os princípios do projeto (ex.: valores sempre em centavos inteiros, TDD obrigatório no cálculo). Um humano aprova via environment `factory-approval`.
+
+3. **Specify**: O agente escreve a especificação (o quê e por quê, sem falar de tecnologia).
+   - **Via rápida** (risco `low`): spec curta, sem `clarify`, `plan` completo nem `tasks`. O agente vai direto para o `implement`.
+   - **Fluxo completo** (risco `medium`, `high` ou `critical`): passa por `clarify`, `plan` e `tasks`.
+
+4. **Clarify** (só no fluxo completo): O agente faz até 5 perguntas sobre pontos ambíguos. Você responde, e as respostas voltam para a spec.
+
+5. **Plan** (só no fluxo completo): Como construir: stack, arquitetura, modelo de dados e contratos de API. Precisa de aprovação humana via `factory-approval`.
+
+6. **Tasks** (só no fluxo completo): Lista de tarefas pequenas, em ordem de dependência.
+
+7. **Analyze** (só no fluxo completo): Auditoria de leitura que cruza spec, plan e tasks procurando lacunas e contradições.
+
+8. **Implement + converge**: O agente `implementer` executa as tarefas no **executor local** (VS Code ou Copilot CLI). Depois, o `converge` confere se o código cobre tudo. Você abre o PR a partir da sua máquina.
+
+9. **CI + policy-gate**: Testes, lint, build e cobertura rodam no GitHub Actions. O `policy-gate` verifica se a qualidade passou e se o gate humano é necessário. Se for, o job usa o environment `factory-approval` e espera você clicar em **Approve**.
+
+10. **Review**: O agente `reviewer` confere o PR contra os Success criteria. Se a política exigir gate humano, você aprova via `factory-approval`.
+
+11. **Merge**: Com os checks verdes e o policy-gate verde, você faz o merge (ou liga o auto-merge).
+
+12. **Deploy**: Build + GitHub Release. Sempre passa pelo environment `production-sim` com required reviewers (você clica em **Approve and deploy**).
+
+---
+
+## 📚 Conceitos importantes
+
+### O que é spec-driven development (SDD)?
+
+Desenvolver a partir de uma **especificação escrita e aprovada**, que vira plano, tarefas e código. É o oposto de "começar a codar e ver no que dá". Aqui, você sabe, **antes de escrever uma linha de código**, o que conta como pronto.
+
+### O que é um custom agent?
+
+Um perfil de agente escrito num arquivo `.agent.md`: um cabeçalho YAML (nome, descrição, **ferramentas permitidas**) e, abaixo dele, instruções em Markdown. É como o crachá e a descrição de cargo de um funcionário.
+
+Nesta fábrica temos três agentes:
+
+| Agente | Missão | Pode fazer | Não pode fazer |
+|--------|--------|------------|----------------|
+| **planner** | Escrever spec, plano e tarefas (ou só a spec curta, na via rápida) | Ler, buscar, editar arquivos em `specs/` | Rodar comandos; escrever fora de `specs/` |
+| **implementer** | Código e testes a partir do plano aprovado (ou da spec curta) | Ler, buscar, editar, executar comandos | Mexer em `.github/`, `.factory/`, constitution |
+| **reviewer** | Conferir o PR contra os Success criteria | Ler, buscar, MCP do GitHub (só leitura) | Editar qualquer arquivo |
+
+### O que são guardrails?
+
+São as **grades de proteção** da estrada: não dirigem por você, mas impedem que o carro caia no barranco. Na fábrica:
+
+- **Hook `preToolUse`** (Copilot CLI): Barra o agente de editar caminho crítico ou rodar comando perigoso.
+- **`tools` allowlist**: O `reviewer` não consegue editar, o `planner` não consegue executar.
+- **`permissions` mínimas**: Workflows com só o poder de que precisam.
+- **Required checks**: Merge só com testes verdes e policy-gate verde.
+- **Environments**: Gates humanos (`factory-approval` para etapas de alto risco, `production-sim` para deploy).
+
+### Por que o gate humano é um environment, não uma aprovação de PR?
+
+Num repositório de **uma pessoa só**, exigir aprovação de pull request trava o próprio dono: o GitHub não deixa você aprovar o PR que você mesmo abriu. Já num **environment**, por padrão, quem disparou o job pode aprovar o próprio job — desde que a opção **Prevent self-reviews** esteja desligada.
+
+Por isso o ruleset deste laboratório pede **zero aprovações de PR**, e o `policy-gate`, quando a decisão é `human`, usa o environment `factory-approval`.
+
+### O que é a via rápida (fast lane)?
+
+Um atalho para **risco low**: contrato da issue + spec curta, sem `clarify`, `analyze`, plano completo nem `tasks`. Você ainda tem um **escrito verificável** (a spec curta), mas não paga o custo do fluxo completo. Exemplo: corrigir um acento na tela.
+
+### Por que `@v1` em vez de fixar o SHA?
+
+No **desenvolvimento**, `@v1` é prático: você corrige o template, move a tag e os apps passam a usar a correção. Na **prova GH-600** (e em produção mais cuidadosa), a referência **mais segura** é o **SHA completo do commit**, porque uma tag pode ser movida para outro commit e o SHA não.
+
+Exemplo:
+```yaml
+# Desenvolvimento
+uses: SEU-USUARIO/github-fabrica-template/.github/workflows/reusable-ci.yml@v1
+
+# Produção (mais seguro)
+uses: SEU-USUARIO/github-fabrica-template/.github/workflows/reusable-ci.yml@a1b2c3d4e5f6...
+```
+
+**Fonte**: https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows
+
+Ver também: `docs/pin-sha.md` (criado na etapa `t0.5`)
+
+---
+
+## 🔐 Observabilidade: as 4 perguntas
+
+Para qualquer PR, a fábrica consegue responder:
+
+1. **Quem pediu?** → Issue + histórico do environment
+2. **O que o agente fez?** → Session log (VS Code/CLI) + traces
+3. **Qual gate passou?** → Required checks + policy-gate
+4. **Quem aprovou?** → Histórico do environment `factory-approval` ou `production-sim`
+
+Os **traces** (rastros estruturados em JSON) são gravados por scripts Python e publicados na branch `factory-data`, que não dispara o pipeline do app. Os artifacts do GitHub Actions expiram em 90 dias por padrão (máximo em repo público), mas a branch não expira.
+
+---
+
+## 🧪 Mapa para o exame GH-600
+
+| Domínio | Peso | Onde a fábrica treina |
+|---------|------|----------------------|
+| **D1** Prepare agent architecture and SDLC processes | 15-20% | Contratos, fluxo issue → plano → PR → Release, AGENTS.md, instruções, plan-first e via rápida |
+| **D2** Implement tool use and environment interaction | 20-25% | `tools`, MCP, hooks no CLI, outputs entre jobs, Supabase local; `copilot-setup-steps.yml` só como estudo / futuro |
+| **D3** Manage memory, state, and execution | 10-15% | Estado em arquivos do spec-kit, constitution, pausa e retomada de gates, executor configurável |
+| **D4** Perform evaluation, error analysis, and tuning | 15-20% | Testes vindos do contrato, analyze, converge, traces, branch `factory-data`, retries |
+| **D5** Orchestrate multi-agent coordination | 15-20% | planner, implementer e reviewer; handoff no VS Code (lab) e, na prova, a limitação do cloud agent |
+| **D6** Implement guardrails and accountability | 10-15% | Hook guard, environments, ruleset, permissions, política de autonomia, proteções do cloud agent (estudo) |
+
+**Plano de estudos completo**: https://cursor.com/canvas/store-d99b43c3-e3ce-4940-b5af-1eac58f696fd/89ad2774-0946-4d4f-b4a8-3493a82d1364
+
+---
+
+## 📂 Estrutura de arquivos (após t0.1)
+
+```
+github-fabrica-template/
+├── README.md                          # você está aqui
+├── AGENTS.md                          # regras gerais para qualquer agente
+├── .specify/                          # gerado por specify init
+│   ├── memory/constitution.md         # constitution base
+│   ├── templates/                     # modelos de spec, plan, tasks e checklist
+│   └── scripts/                       # scripts auxiliares do spec-kit
+├── .github/
+│   ├── agents/                        # agentes do spec-kit (layout de commands)
+│   └── prompts/                       # prompts do spec-kit (funcionam no Copilot Free)
+└── docs/
+    └── etapas/
+        └── t0.1-esqueleto.md          # lição desta etapa
+```
+
+### O que vem nas etapas seguintes
+
+Nas próximas etapas (t0.2 a t0.8), você vai adicionar:
+
+- **`.factory/`**: executor, política de autonomia, scripts Python, workflows SDD e rulesets
+- **`.github/workflows/`**: reusable workflows de CI, policy-gate, deploy e traces
+- **`.github/hooks/`**: hook `guard.json` e scripts de auditoria
+- **`.github/ISSUE_TEMPLATE/`**: formulário de contrato de tarefa
+- **`.github/agents/`**: os três custom agents (planner, implementer, reviewer)
+- **`docs/`**: walkthrough, pin-sha.md, ADRs
+
+**Placeholder para etapas futuras**: Essas pastas e arquivos serão criados nas etapas t0.2 a t0.8. Por enquanto, foque em entender o esqueleto.
+
+---
+
+## 🚀 Próximos passos
+
+1. **Clone este repositório** (ou crie um app a partir dele com **Use this template**)
+2. **Instale os pré-requisitos** (Python, uv, Node.js, Docker, etc.)
+3. **Leia a lição da etapa atual**: [`docs/etapas/t0.1-esqueleto.md`](docs/etapas/t0.1-esqueleto.md)
+4. **Explore os prompts do spec-kit** no VS Code: abra o Command Palette (Cmd+Shift+P / Ctrl+Shift+P) e digite `/speckit`
+5. **Continue para a próxima etapa** (t0.2: contratos)
+
+---
+
+## 📖 Glossário rápido
+
+| Termo | O que é |
+|-------|---------|
+| **Agente de IA** | Programa com um modelo de IA que decide passos e usa ferramentas (ler arquivo, rodar comando) para cumprir uma tarefa |
+| **Agent mode** | Modo do Copilot no editor em que o agente planeja, edita arquivos e roda comandos, com você acompanhando (incluído no Copilot Free) |
+| **Template repository** | Repositório marcado como modelo; novos repositórios nascem como cópia dos seus arquivos, sem ligação de histórico |
+| **Issue form** | Versão da issue com campos obrigatórios (formulário) |
+| **Pull request (PR)** | Pedido para juntar uma branch na `main`; é onde acontecem a revisão e os checks |
+| **Reusable workflow** | Workflow que outros workflows chamam como uma função; fica num lugar só |
+| **Status check / required check** | Resultado verde ou vermelho no PR; required é o que precisa estar verde para o merge |
+| **Ruleset** | Conjunto nomeado de regras de proteção de branches (configuração, não arquivo do repo) |
+| **Environment** | Ambiente de destino de um job, com regras de proteção, como required reviewers |
+| **Custom agent** | Perfil de agente com papel, instruções e lista de ferramentas permitidas |
+| **Hook** | Comando que roda automaticamente em pontos da sessão do agente |
+| **Spec-driven development (SDD)** | Desenvolver a partir de uma especificação escrita e aprovada, que vira plano, tarefas e código |
+| **Gate** | Portão: ponto em que o fluxo só passa se uma condição for verdadeira ou alguém aprovar |
+| **Policy-as-code** | Regras escritas num arquivo versionado que uma automação lê e aplica |
+| **Trace** | Rastro estruturado de uma execução, etapa por etapa |
+
+**Glossário completo**: Ver design da fábrica (seção 14)
+
+---
+
+## 📚 Fontes consultadas
+
+- [github/spec-kit](https://github.com/github/spec-kit) (v1.4.8)
+- [spec-kit: Agentic SDD](https://github.github.io/spec-kit/reference/agentic-sdd.html)
+- [Plans for GitHub Copilot](https://docs.github.com/en/copilot/get-started/plans)
+- [Custom agents configuration](https://docs.github.com/en/copilot/reference/custom-agents-configuration)
+- [GitHub Copilot hooks reference](https://docs.github.com/en/copilot/reference/hooks-configuration)
+- [Reuse workflows](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)
+- [Deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
+- [MS Learn: Reliable workflows](https://learn.microsoft.com/pt-br/training/modules/design-agent-architecture-integration/6-reliable-workflows)
+
+---
+
+## 📄 Licença
+
+Este projeto é material educacional para estudo do exame GitHub GH-600. Use, copie, modifique e ensine livremente.
+
+---
+
+**Autor**: Kleber Souza (professor, estudando para o exame GH-600)  
+**Versão**: t0.1-esqueleto (5 dez 2026)
