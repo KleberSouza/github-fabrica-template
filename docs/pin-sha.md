@@ -125,16 +125,17 @@ Quando ligada (`sha_pinning_required: true`), o GitHub **bloqueia a execução**
 
 ---
 
-## 5. Tabela de actions pinadas nesta etapa (`t0.5-ci`)
+## 5. Tabela de actions pinadas na base `v1`
 
 Todas as actions de terceiros usadas nos workflows deste repositório foram resolvidas via `gh api repos/<OWNER>/<REPO>/git/ref/tags/<TAG>` em 5 dez 2026 (todas apontando diretamente para commit):
 
 | Action | Versão | SHA completo (40 caracteres) | Uso nos workflows |
 |---|---|---|---|
-| `actions/checkout` | `v7.0.1` | `3d3c42e5aac5ba805825da76410c181273ba90b1` | Checkout do repo chamador e sparse-checkout de `.github/scripts` |
+| `actions/checkout` | `v7.0.1` | `3d3c42e5aac5ba805825da76410c181273ba90b1` | Checkout do repo chamador e sparse-checkout de scripts do template |
 | `actions/setup-node` | `v7.2.0` | `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` | Configuração opcional de Node.js em apps consumidores |
 | `actions/setup-python` | `v7.1.0` | `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` | Configuração opcional de Python |
-| `actions/upload-artifact` | `v7.0.2` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | Envio de relatórios de cobertura e testes |
+| `actions/upload-artifact` | `v7.0.2` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | Envio de relatórios de cobertura, `release-bundle` e traces |
+| `actions/download-artifact` | `v8.0.2` | `9000827ccba6bdab643e8b6fd33ac0654aef8333` | Download de `release-bundle` (`reusable-deploy.yml`) e `factory-trace-*`/`factory-traces` (`reusable-trace.yml`) |
 
 ---
 

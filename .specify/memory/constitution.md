@@ -2,8 +2,8 @@
 
 > **Constitution** = As leis inegociáveis do projeto. Toda etapa seguinte (spec, plan, tasks, implement) precisa respeitar esses princípios.
 
-**Versão**: 1.0.1 (t0.6-politica)  
-**Última atualização**: 5 dez 2026  
+**Versão**: 1.0.2 (rev1-documentacao)  
+**Última atualização**: 6 dez 2026  
 **Status**: Base do template (será customizada para cada app na etapa a1)
 
 ---
@@ -69,8 +69,8 @@
 - Migrations de banco de dados (quando houver, ex: `supabase/migrations/`)
 
 **Como aplicar**:
-- Hook `preToolUse` nega edições nesses caminhos (criado na etapa t0.4)
-- CI verifica que PRs de planner não alteram arquivos fora de `specs/`
+- Hook `preToolUse` nega edições nesses caminhos (criado na etapa t0.4; no Copilot CLI exige pasta em `trustedFolders`)
+- Alterações fora de `specs/` em um PR fazem o `policy-gate` classificar a etapa como `merge_review` (exigindo aprovação humana em `medium`/`high`/`critical`), e o `reviewer` verifica o escopo do PR de plano
 - PRs que tocam caminhos críticos têm risk tier `critical` e passam por `factory-approval`
 
 **Violação**: Agente edita `.github/workflows/` sem autorização; PR de plano altera código do app.
@@ -132,7 +132,7 @@
 - Traces estruturados (JSON) gravados em cada etapa e publicados na branch `factory-data` (criado na etapa t0.8)
 - Job summaries no GitHub Actions mostram decisões e métricas
 - Histórico de aprovações nos environments (`factory-approval`, `production-sim`)
-- Hooks `sessionStart` e `postToolUse` registram ações do agente (criado na etapa t0.4)
+- Hooks `sessionStart`, `postToolUse` e `postToolUseFailure` registram ações do agente localmente (criado na etapa t0.8)
 
 **Violação**: Decisão importante sem registro; trace incompleto ou ausente; não conseguir responder "quem aprovou o plano?".
 
@@ -175,7 +175,7 @@
 A constitution é **caminho crítico**. Para alterá-la:
 
 1. Abrir uma issue com **Contrato de Tarefa**, risk tier `critical`
-2. O `planner` propõe a mudança em `.specify/memory/constitution.md`
+2. Um humano aplica a mudança em `.specify/memory/constitution.md` (agentes como o `planner` podem sugerir o texto, mas não editam arquivos protegidos)
 3. PR de constitution passa pelo environment `factory-approval` (gate humano)
 4. Depois de aprovada, todas as etapas seguintes respeitam a nova versão
 
@@ -187,7 +187,7 @@ A constitution é **caminho crítico**. Para alterá-la:
 
 - [MS Learn: Reliable workflows](https://learn.microsoft.com/pt-br/training/modules/design-agent-architecture-integration/6-reliable-workflows)
 - [GitHub: Custom agents configuration](https://docs.github.com/en/copilot/reference/custom-agents-configuration)
-- [GitHub: Hooks reference](https://docs.github.com/en/copilot/reference/hooks-configuration)
+- [GitHub: Hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference)
 - [GitHub: Reuse workflows](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)
 - [github/spec-kit](https://github.com/github/spec-kit)
 
