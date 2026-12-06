@@ -74,7 +74,7 @@ A fábrica é implementada **incrementalmente**, etapa por etapa. Cada etapa ter
 | **`t0.4-guardrails`** | 🟡 Em PR | Hook guard (`preToolUse`), CODEOWNERS, ruleset JSON (0 aprovações), environments e script de setup (`scripts/setup-github.py`) | `uvx --with pytest pytest tests/hooks tests/scripts -q`; teste manual do hook no Copilot CLI em pasta descartável |
 | **`t0.5-ci`** | 🟡 Em PR | `reusable-ci.yml`, `check_coverage.py` (90%/70%), `ci.yml` + `actionlint`, `dependabot.yml`, `docs/exemplos/ci-consumidor.yml`, `docs/pin-sha.md` e ruleset/setup com `ci / test` | `uvx --with pytest --with coverage coverage run --branch -m pytest tests -q && coverage json -o coverage.json`; `actionlint`; check `ci / test` verde no PR e chamada cross-repo via `@v1` |
 | **`t0.6-politica`** | 🟡 Em PR | Política `.factory/autonomy-policy.yml`, avaliador `.factory/scripts/policy.py`, via rápida, `reusable-policy-gate.yml` (*report-only* no template) e `docs/exemplos/policy-gate-consumidor.yml` | `uvx --with pytest --with coverage --with pyyaml==6.0.4 coverage run --branch -m pytest tests -q`; `actionlint`; cenários A, B e C locais e no Job Summary do PR |
-| **`t0.7-deploy`** | ⬜ Pendente | `reusable-deploy.yml`: build + GitHub Release no `production-sim` | O Release só nasce depois do Approve and deploy |
+| **`t0.7-deploy`** | 🟡 Em PR | `reusable-deploy.yml`, `release_prep.py` (SemVer, `SHA256SUMS`, notas), `deploy-dry-run` no template e `docs/exemplos/deploy-consumidor.yml` | `pytest tests/ci/test_release_prep.py`, `actionlint`, `deploy-dry-run / build` verde e `deploy-dry-run / release` pulado no PR; nos apps, Release só nasce após Approve and deploy no `production-sim` |
 | **`t0.8-traces`** | ⬜ Pendente | Scripts Python, artifact, comentário no PR e publicação na branch `factory-data` | As 4 perguntas respondidas num PR; o trace permanece na branch depois |
 
 > **Aviso verificado em 5 dez 2026 (pendência resolvida na `t0.3.1-skills`)**: a migração dos antigos prompt files do spec-kit foi **resolvida** na etapa corretiva [`t0.3.1-skills`](docs/etapas/t0.3.1-skills.md) — os 9 comandos agora são **Agent Skills** em `.github/skills/speckit-*/SKILL.md`, compatíveis com o harness **Copilot** (padrão no VS Code desde a versão 1.143) e com o Copilot CLI. O aviso sobre **`handoffs` continua válido**: eles só funcionam no harness **Local**, deprecado e com remoção prevista para fevereiro de 2027 (no harness Copilot e no CLI a troca de agente é manual). Detalhes em [`docs/etapas/t0.3-agentes.md`](docs/etapas/t0.3-agentes.md) e [`docs/etapas/t0.3.1-skills.md`](docs/etapas/t0.3.1-skills.md).
@@ -307,7 +307,7 @@ Detalhes completos em [`docs/etapas/t0.4-guardrails.md`](docs/etapas/t0.4-guardr
 
 ---
 
-## 📂 Estrutura de arquivos (após t0.6)
+## 📂 Estrutura de arquivos (após t0.7)
 
 ```
 github-fabrica-template/
@@ -333,11 +333,13 @@ github-fabrica-template/
 │   │   └── scripts/
 │   │       └── guard.py               # bloqueia caminhos críticos e shell perigoso
 │   ├── scripts/
-│   │   └── check_coverage.py          # gate de cobertura de linhas (Istanbul + coverage.py)
+│   │   ├── check_coverage.py          # gate de cobertura de linhas (Istanbul + coverage.py)
+│   │   └── release_prep.py            # prepara versão SemVer, checksums SHA-256 e notas de release
 │   ├── workflows/
 │   │   ├── reusable-ci.yml            # workflow reutilizável genérico de CI (workflow_call)
 │   │   ├── reusable-policy-gate.yml   # workflow reutilizável do policy-gate (workflow_call)
-│   │   └── ci.yml                     # caller do template (ci / test, policy-gate report-only, workflows-lint)
+│   │   ├── reusable-deploy.yml        # workflow reutilizável de deploy simulado (production-sim)
+│   │   └── ci.yml                     # caller do template (ci / test, policy-gate, deploy-dry-run, lint)
 │   ├── rulesets/
 │   │   └── main-protection.json       # ruleset da branch main (0 aprovações + ci / test)
 │   ├── instructions/
@@ -364,7 +366,8 @@ github-fabrica-template/
 │   └── setup-github.py                # aplica ruleset (ci / test) e environments via gh api
 ├── tests/
 │   ├── ci/
-│   │   └── test_check_coverage.py     # testes unitários do gate de cobertura
+│   │   ├── test_check_coverage.py     # testes unitários do gate de cobertura
+│   │   └── test_release_prep.py       # testes unitários do preparador de release
 │   ├── factory/
 │   │   └── test_policy.py             # testes unitários do avaliador de política
 │   ├── hooks/
@@ -375,7 +378,8 @@ github-fabrica-template/
     ├── pin-sha.md                     # guia de pinning por SHA completo vs. @v1
     ├── exemplos/
     │   ├── ci-consumidor.yml          # exemplo de caller de CI para apps consumidores
-    │   └── policy-gate-consumidor.yml # exemplo de caller CI + policy-gate (enforce: true)
+    │   ├── policy-gate-consumidor.yml # exemplo de caller CI + policy-gate (enforce: true)
+    │   └── deploy-consumidor.yml      # exemplo de caller CI + deploy simulado (dry-run: false)
     └── etapas/
         ├── t0.1-esqueleto.md          # lição da etapa 1
         ├── t0.2-contratos.md          # lição da etapa 2
@@ -383,18 +387,19 @@ github-fabrica-template/
         ├── t0.3.1-skills.md           # lição da etapa corretiva 3.1 (Agent Skills)
         ├── t0.4-guardrails.md         # lição da etapa 4 (guardrails)
         ├── t0.5-ci.md                 # lição da etapa 5 (CI reutilizável e cobertura)
-        └── t0.6-politica.md           # lição da etapa 6 (política de autonomia e policy-gate)
+        ├── t0.6-politica.md           # lição da etapa 6 (política de autonomia e policy-gate)
+        └── t0.7-deploy.md             # lição da etapa 7 (deploy simulado e GitHub Release)
 ```
 
 ### O que vem nas etapas seguintes
 
-Nas próximas etapas (t0.7 e t0.8), você vai adicionar:
+Na próxima etapa (`t0.8-traces`), você vai adicionar:
 
 - **`.factory/`**: schema e scripts de traces (`write_trace.py`, `publish_traces.py`) e workflow SDD
-- **`.github/workflows/`**: reusable workflows de deploy simulado (`reusable-deploy.yml`) e traces (`reusable-trace.yml`)
-- **`docs/`**: walkthrough, ADRs e lições das etapas t0.7 e t0.8
+- **`.github/workflows/`**: reusable workflow de traces (`reusable-trace.yml`) com publicação na branch `factory-data`
+- **`docs/`**: walkthrough, ADRs e lição da etapa `t0.8-traces`
 
-**Placeholder para etapas futuras**: Essas pastas e arquivos serão criados nas etapas t0.7 e t0.8.
+**Placeholder para etapas futuras**: Essas pastas e arquivos serão criados na etapa `t0.8-traces`.
 
 ---
 
@@ -402,9 +407,9 @@ Nas próximas etapas (t0.7 e t0.8), você vai adicionar:
 
 1. **Clone este repositório** (ou crie um app a partir dele com **Use this template**)
 2. **Instale os pré-requisitos** (Python, uv, Node.js, Docker, etc.)
-3. **Leia a lição da etapa atual**: [`docs/etapas/t0.6-politica.md`](docs/etapas/t0.6-politica.md)
+3. **Leia a lição da etapa atual**: [`docs/etapas/t0.7-deploy.md`](docs/etapas/t0.7-deploy.md)
 4. **Valide os testes, a cobertura e os workflows**: rode `uvx --with pytest --with coverage --with pyyaml==6.0.4 coverage run --branch -m pytest tests -q`, confira `check_coverage.py` com `--core-path .github/hooks/scripts,.factory/scripts` e valide com `actionlint`
-5. **Continue para a próxima etapa** (`t0.7-deploy`: `reusable-deploy.yml` com build + GitHub Release no `production-sim`)
+5. **Continue para a próxima etapa** (`t0.8-traces`: traces em JSON, comentário no PR e publicação na branch `factory-data`)
 
 ---
 
@@ -455,4 +460,4 @@ Este projeto é material educacional para estudo do exame GitHub GH-600. Use, co
 ---
 
 **Autor**: Kleber Souza (professor, estudando para o exame GH-600)  
-**Versão**: t0.6-politica (5 dez 2026)
+**Versão**: t0.7-deploy (5 dez 2026)

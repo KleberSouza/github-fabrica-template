@@ -1,14 +1,19 @@
-# Workflow de CI e policy-gate do próprio repositório template (t0.5-ci + t0.6-politica).
+# Workflow de CI, policy-gate e deploy dry-run do repositório template (t0.5 + t0.6 + t0.7).
 #
 # 1. O job `ci` chama o reusable workflow local (`./.github/workflows/reusable-ci.yml`)
-#    para testar as ferramentas Python do template (hooks, scripts de CI, política e setup-github)
-#    com cobertura medida pelo `.coveragerc` (90% em .github/hooks/scripts e .factory/scripts,
-#    70% no resto). O required status check no ruleset é `ci / test`.
+#    para testar as ferramentas Python do template (hooks, scripts de CI/deploy, política e
+#    setup-github) com cobertura medida pelo `.coveragerc` (90% em .github/hooks/scripts e
+#    .factory/scripts, 70% no resto). O required status check no ruleset é `ci / test`.
 # 2. O job `policy-gate` chama `./.github/workflows/reusable-policy-gate.yml` em modo
 #    report-only (`enforce: false`) no próprio template, para validar o avaliador sem criar
 #    nem exigir environment ao vivo aqui. Nos apps consumidores (ex.: conta-bar), use
 #    `enforce: true` — veja `docs/exemplos/policy-gate-consumidor.yml`.
-# 3. O job `workflows-lint` valida todos os arquivos YAML em `.github/workflows/` com actionlint.
+# 3. O job `deploy-dry-run` chama `./.github/workflows/reusable-deploy.yml` com `dry-run: true`,
+#    empacotando o template em um tarball para validar o pipeline de build/checksums/notas sem
+#    publicar Release nem acionar o environment `production-sim`. Nos apps consumidores,
+#    `dry-run: false` roda apenas em push na `main`/tag, depois do CI e do policy-gate — veja
+#    `docs/exemplos/deploy-consumidor.yml`.
+# 4. O job `workflows-lint` valida todos os arquivos YAML em `.github/workflows/` com actionlint.
 #
 # Exemplo de como um repositório consumidor (ex.: conta-bar) chama o mesmo reusable:
 #   jobs:
@@ -73,6 +78,25 @@ jobs:
       ci-workflow: 'ci.yml'
       ci-result: ${{ needs.ci.result }}
       enforce: false
+
+  # Dry-run no template (`dry-run: true`): valida build, versão, checksums, notas e artefato
+  # `release-bundle` sem publicar Release nem acionar/criar o environment `production-sim`.
+  # Nos apps consumidores (ex.: conta-bar), use `dry-run: false` apenas em push na `main` ou
+  # tag `v*`, depois do CI e do policy-gate (veja `docs/exemplos/deploy-consumidor.yml`).
+  # Nota de permissões: o GitHub Actions valida permissões de reusable estaticamente, exigindo
+  # `contents: write` no caller porque o job `release` declara `contents: write` (mesmo pulado
+  # em dry-run; o job `build` recebe apenas `contents: read`).
+  deploy-dry-run:
+    needs: ci
+    permissions:
+      contents: write
+    uses: ./.github/workflows/reusable-deploy.yml
+    with:
+      python-version: '3.12'
+      build-command: 'mkdir -p dist && tar -czf dist/fabrica-template.tar.gz .github .factory .specify scripts docs AGENTS.md README.md'
+      artifacts-dir: 'dist'
+      artifact-patterns: 'fabrica-template.tar.gz'
+      dry-run: true
 
   workflows-lint:
     runs-on: ubuntu-latest
