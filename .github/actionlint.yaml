@@ -1,0 +1,11 @@
+# Configuração do actionlint (rhysd/actionlint v1.7.12).
+#
+# O actionlint 1.7.12 ainda não conhece as propriedades `job.workflow_repository` e
+# `job.workflow_sha` do contexto `job` (documentadas oficialmente pelo GitHub Actions para
+# checkout de arquivos do próprio repositório de um reusable workflow).
+# Remova estas exceções quando o actionlint passar a reconhecer esses campos nativamente.
+paths:
+  .github/workflows/reusable-ci.yml:
+    ignore:
+      - 'property "workflow_repository" is not defined in object type'
+      - 'property "workflow_sha" is not defined in object type'

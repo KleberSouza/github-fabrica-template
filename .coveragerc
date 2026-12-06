@@ -1,0 +1,11 @@
+[run]
+branch = True
+relative_files = True
+source =
+    .github/hooks/scripts
+    .github/scripts
+    scripts
+
+[report]
+exclude_also =
+    if __name__ == .__main__.:

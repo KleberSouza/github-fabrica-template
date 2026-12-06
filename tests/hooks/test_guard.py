@@ -6,7 +6,9 @@ Rodar: ``uvx --with pytest pytest tests/hooks -q``  (ou ``python -m pytest tests
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -307,3 +309,82 @@ def test_every_protected_pattern_covers_itself(repo):
     for pat in guard.PROTECTED_PATHS:
         concrete = pat.replace("*", "x")
         assert guard.is_protected_rel(concrete), pat
+
+
+# ---------------------------------------------------------------- cobertura in-process de main() e ramos auxiliares
+
+
+def test_main_in_process_deny(repo, monkeypatch, capsys):
+    payload = json.dumps(ev(repo, "create", {"path": ".github/a"}))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
+
+    rc = guard.main()
+    captured = capsys.readouterr()
+
+    assert rc == 0
+    out = json.loads(captured.out)
+    assert out["permissionDecision"] == "deny"
+    assert out["permissionDecisionReason"]
+    assert captured.err == ""
+
+
+def test_main_in_process_no_opinion(repo, monkeypatch, capsys):
+    payload = json.dumps(ev(repo, "create", {"path": "src/a.py"}))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
+
+    rc = guard.main()
+    captured = capsys.readouterr()
+
+    assert rc == 0
+    assert json.loads(captured.out) == {}
+    assert captured.err == ""
+
+
+@pytest.mark.parametrize("payload", ["", "not json", "[]", "null", '"x"'])
+def test_main_in_process_invalid_payloads_fail_closed(payload, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
+
+    rc = guard.main()
+    captured = capsys.readouterr()
+
+    assert rc == 2
+    assert captured.out == ""
+    assert "erro interno" in captured.err
+
+
+def test_find_repo_root_without_git_falls_back_to_cwd(tmp_path, monkeypatch):
+    monkeypatch.setattr(guard.os.path, "exists", lambda _p: False)
+    assert guard.find_repo_root(str(tmp_path)) == os.path.realpath(str(tmp_path))
+
+
+def test_classify_path_empty_nul_and_cross_drive_value_error(repo, monkeypatch):
+    assert guard.classify_path("", str(repo), str(repo)) == ("ok", None)
+    assert guard.classify_path("src/\x00a.py", str(repo), str(repo)) == ("ok", None)
+
+    def raise_value_error(_path, _start):
+        raise ValueError("path is on mount 'D:', start on mount 'C:'")
+
+    monkeypatch.setattr(guard.os.path, "relpath", raise_value_error)
+    assert guard.classify_path("src/a.py", str(repo), str(repo)) == ("outside", None)
+
+
+def test_extract_paths_depth_limit_and_dev_null_patch(repo):
+    deep: dict = {"path": ".github/workflows/ci.yml"}
+    for _ in range(8):
+        deep = {"nested": deep}
+    assert guard.extract_paths(deep) == []
+
+    diff = "--- /dev/null\n+++ b/src/new.py\n@@\n+x\n"
+    paths = guard.extract_paths(diff)
+    assert paths == ["src/new.py"]
+    assert not denied(repo, "apply_patch", diff)
+
+
+def test_invalid_json_string_toolargs_and_shell_edge_cases(repo):
+    # toolArgs como string não-JSON em ferramenta não-shell (trata como texto puro)
+    assert guard.decide(ev(repo, "apply_patch", "texto simples sem patch"))[0] == "allow"
+    # Comando vazio ou só espaços em bash
+    assert guard.decide(ev(repo, "bash", {"command": "   "}))[0] == "allow"
+    # Aspas abertas acionam fallback de shlex.split em _tokens e em rm -rf
+    assert denied(repo, "bash", {"command": 'echo "aberto > .github/x'})
+    assert denied(repo, "bash", {"command": 'rm -rf / "aberto'})

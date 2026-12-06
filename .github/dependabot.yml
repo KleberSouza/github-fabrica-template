@@ -1,0 +1,15 @@
+# Atualiza semanalmente as GitHub Actions pinadas por SHA completo (mantendo o comentário de versão).
+# Veja docs/pin-sha.md para a estratégia de pinning adotada pela fábrica.
+
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"

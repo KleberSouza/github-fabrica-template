@@ -308,6 +308,7 @@ def test_apply_updates_when_ruleset_or_environment_differs(capsys):
 
 def test_merge_required_checks_injects_rule_without_integration_id():
     original = load_real_ruleset()
+    original["rules"] = [r for r in original["rules"] if r["type"] != "required_status_checks"]
     updated = sg.merge_required_checks(original, ["ci / test", "ci / lint", "ci / test"])
 
     # Funcao pura: não altera original
@@ -315,6 +316,7 @@ def test_merge_required_checks_injects_rule_without_integration_id():
 
     rsc = next(r for r in updated["rules"] if r["type"] == "required_status_checks")
     assert rsc["parameters"]["strict_required_status_checks_policy"] is False
+    assert rsc["parameters"]["do_not_enforce_on_create"] is False
     assert rsc["parameters"]["required_status_checks"] == [
         {"context": "ci / test"},
         {"context": "ci / lint"},
@@ -352,12 +354,107 @@ def test_cli_require_check_sends_required_status_checks_rule():
         "type": "required_status_checks",
         "parameters": {
             "strict_required_status_checks_policy": False,
+            "do_not_enforce_on_create": False,
             "required_status_checks": [
                 {"context": "ci / test"},
                 {"context": "policy-gate"},
             ],
         },
     }
+
+
+def test_default_required_checks_applied_even_without_flag(tmp_path):
+    rs_without_checks = load_real_ruleset()
+    rs_without_checks["rules"] = [
+        r for r in rs_without_checks["rules"] if r["type"] != "required_status_checks"
+    ]
+    rs_file = tmp_path / "ruleset-sem-checks.json"
+    rs_file.write_text(json.dumps(rs_without_checks), encoding="utf-8")
+
+    responses = base_responses()
+    responses[("POST", f"/repos/{REPO}/rulesets")] = ok_json({"id": 56})
+    runner = FakeRunner(responses)
+
+    rc = sg.main(
+        ["--repo", REPO, "--ruleset-file", str(rs_file), "--skip-environments", "--apply"],
+        runner=runner,
+    )
+
+    assert rc == 0
+    writes = runner.writes()
+    assert len(writes) == 1
+    rsc = next(r for r in writes[0].payload["rules"] if r["type"] == "required_status_checks")
+    assert rsc["parameters"]["required_status_checks"] == [
+        {"context": c} for c in sg.DEFAULT_REQUIRED_CHECKS
+    ]
+
+
+def test_cli_require_check_adds_contract_without_duplicating_default():
+    responses = base_responses()
+    responses[("POST", f"/repos/{REPO}/rulesets")] = ok_json({"id": 57})
+    runner = FakeRunner(responses)
+
+    rc = sg.main(
+        [
+            "--repo",
+            REPO,
+            "--ruleset-file",
+            str(RULESET_FILE),
+            "--require-check",
+            "ci / contract",
+            "--skip-environments",
+            "--apply",
+        ],
+        runner=runner,
+    )
+
+    assert rc == 0
+    writes = runner.writes()
+    assert len(writes) == 1
+    rsc = next(r for r in writes[0].payload["rules"] if r["type"] == "required_status_checks")
+    assert rsc["parameters"]["required_status_checks"] == [
+        {"context": "ci / test"},
+        {"context": "ci / contract"},
+    ]
+
+
+def test_ruleset_already_containing_default_check_is_idempotent_noop(capsys):
+    runner = FakeRunner(compliant_responses())
+
+    rc = sg.main(
+        [
+            "--repo",
+            REPO,
+            "--ruleset-file",
+            str(RULESET_FILE),
+            "--require-check",
+            "ci / test",
+            "--skip-environments",
+            "--apply",
+        ],
+        runner=runner,
+    )
+    out = capsys.readouterr().out
+
+    assert rc == 0
+    assert runner.writes() == []
+    assert "[OK já conforme]" in out
+    assert "0 aplicado(s)" in out
+
+
+def test_ruleset_matches_compares_required_status_checks():
+    desired = sg.merge_required_checks(load_real_ruleset(), ["ci / test", "ci / contract"])
+    same_reordered = sg.merge_required_checks(load_real_ruleset(), ["ci / contract", "ci / test"])
+    missing_contract = load_real_ruleset()
+
+    assert sg.ruleset_matches(same_reordered, desired) is True
+    assert sg.ruleset_matches(missing_contract, desired) is False
+
+    strict_diff = sg.merge_required_checks(load_real_ruleset(), ["ci / test", "ci / contract"])
+    for rule in strict_diff["rules"]:
+        if rule["type"] == "required_status_checks":
+            rule["parameters"]["strict_required_status_checks_policy"] = True
+    assert sg.ruleset_matches(strict_diff, desired) is False
 
 
 # ---------------------------------------------------------------- validacoes e pre-checagens
@@ -441,3 +538,124 @@ def test_build_environment_payload_pure_function():
             "custom_branch_policies": True,
         },
     }
+
+
+def test_cli_help_renders_without_error(capsys):
+    with pytest.raises(SystemExit) as excinfo:
+        sg.main(["--help"])
+
+    assert excinfo.value.code == 0
+    out = capsys.readouterr().out
+    assert "--require-check" in out
+    assert "--apply" in out
+
+
+def test_validate_ruleset_covers_optional_field_errors():
+    bad = {
+        "name": "main-protection",
+        "enforcement": "active",
+        "target": "invalido",
+        "bypass_actors": "nao-lista",
+        "conditions": "nao-dict",
+        "rules": ["nao-dict", {"type": "deletion", "parameters": "nao-dict"}],
+    }
+    errors = sg.validate_ruleset(bad)
+    assert len(errors) >= 5
+
+
+def test_missing_ruleset_file_and_precheck_api_errors_return_2(tmp_path, capsys):
+    runner = FakeRunner(base_responses())
+    rc = sg.main(
+        ["--repo", REPO, "--ruleset-file", str(tmp_path / "inexistente.json")],
+        runner=runner,
+    )
+    assert rc == 2
+    assert "não encontrado" in capsys.readouterr().err
+
+    # Falha ao detectar repo via gh repo view
+    resp_repo_view = base_responses()
+    resp_repo_view[("repo_view", "")] = sg.CommandResult(1, "", "not a git repo")
+    assert sg.main(["--ruleset-file", str(RULESET_FILE)], runner=FakeRunner(resp_repo_view)) == 2
+
+    # Falha ao consultar metadados do repo
+    resp_repo = base_responses()
+    resp_repo[("GET", f"/repos/{REPO}")] = not_found()
+    assert sg.main(["--repo", REPO, "--ruleset-file", str(RULESET_FILE)], runner=FakeRunner(resp_repo)) == 2
+
+    # Falha ao consultar usuário revisor
+    resp_user = base_responses()
+    resp_user[("GET", f"/users/{REVIEWER}")] = not_found()
+    assert (
+        sg.main(
+            ["--repo", REPO, "--skip-ruleset"],
+            runner=FakeRunner(resp_user),
+        )
+        == 2
+    )
+
+
+def test_runtime_gh_api_errors_return_1(capsys):
+    # Erro ao listar rulesets (também cobre JSON inválido em _gh_api_get)
+    resp_list = base_responses()
+    resp_list[("GET", f"/repos/{REPO}/rulesets")] = sg.CommandResult(0, "{json invalido", "")
+    assert (
+        sg.main(
+            ["--repo", REPO, "--ruleset-file", str(RULESET_FILE), "--skip-environments"],
+            runner=FakeRunner(resp_list),
+        )
+        == 1
+    )
+
+    # Erro ao buscar detalhes de ruleset existente
+    resp_detail = compliant_responses()
+    resp_detail[("GET", f"/repos/{REPO}/rulesets/99")] = sg.CommandResult(1, "", "HTTP 500")
+    assert (
+        sg.main(
+            ["--repo", REPO, "--ruleset-file", str(RULESET_FILE), "--skip-environments"],
+            runner=FakeRunner(resp_detail),
+        )
+        == 1
+    )
+
+    # Erro ao aplicar POST no ruleset
+    resp_write = base_responses()
+    resp_write[("POST", f"/repos/{REPO}/rulesets")] = sg.CommandResult(1, "", "HTTP 422")
+    assert (
+        sg.main(
+            ["--repo", REPO, "--ruleset-file", str(RULESET_FILE), "--skip-environments", "--apply"],
+            runner=FakeRunner(resp_write),
+        )
+        == 1
+    )
+    assert "[ERRO]" in capsys.readouterr().err
+
+    # Erro não-404 ao consultar environment
+    resp_env = base_responses()
+    resp_env[("GET", f"/repos/{REPO}/environments/factory-approval")] = sg.CommandResult(
+        1, "", "HTTP 500"
+    )
+    assert sg.main(["--repo", REPO, "--skip-ruleset"], runner=FakeRunner(resp_env)) == 1
+
+    # Erro ao consultar deployment-branch-policies de production-sim
+    resp_pol = compliant_responses()
+    resp_pol[("GET", f"/repos/{REPO}/environments/production-sim/deployment-branch-policies")] = (
+        sg.CommandResult(1, "", "HTTP 500")
+    )
+    assert sg.main(["--repo", REPO, "--skip-ruleset"], runner=FakeRunner(resp_pol)) == 1
+
+
+def test_environment_matches_flat_dict_and_divergences():
+    desired = sg.build_environment_payload(REVIEWER_ID, restricted_to_custom_branches=True)
+    flat_match = {
+        "wait_timer": 0,
+        "prevent_self_review": False,
+        "reviewers": [{"type": "User", "id": REVIEWER_ID}],
+        "deployment_branch_policy": {
+            "protected_branches": False,
+            "custom_branch_policies": True,
+        },
+    }
+    assert sg.environment_matches(flat_match, desired) is True
+    assert sg.environment_matches({**flat_match, "wait_timer": 5}, desired) is False
+    assert sg.environment_matches({**flat_match, "reviewers": []}, desired) is False
+    assert sg.environment_matches({**flat_match, "deployment_branch_policy": None}, desired) is False

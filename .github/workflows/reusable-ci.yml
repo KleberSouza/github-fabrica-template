@@ -1,0 +1,258 @@
+# Workflow reutilizável de CI da fábrica (t0.5-ci).
+# Genérico para qualquer repositório consumidor (Python, Node.js ou monorepo).
+# Chamado no nível de job com `uses:` (localmente ou via owner/repo/...yml@v1).
+
+name: Reusable CI
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Diretório de trabalho relativo à raiz do repositório
+        type: string
+        required: false
+        default: '.'
+      node-version:
+        description: Versão fixa do Node.js (vazio não configura Node)
+        type: string
+        required: false
+        default: ''
+      node-version-file:
+        description: Arquivo de versão do Node.js, como .nvmrc (vazio não usa arquivo)
+        type: string
+        required: false
+        default: ''
+      python-version:
+        description: Versão do Python a configurar (vazio não configura Python)
+        type: string
+        required: false
+        default: ''
+      install-command:
+        description: Comando para instalar dependências (opcional)
+        type: string
+        required: false
+        default: ''
+      lint-command:
+        description: Comando de lint/checagem estática (opcional)
+        type: string
+        required: false
+        default: ''
+      test-command:
+        description: Comando para executar os testes (opcional)
+        type: string
+        required: false
+        default: ''
+      contract-command:
+        description: Comando de testes de contrato (quando preenchido, ativa o job contract)
+        type: string
+        required: false
+        default: ''
+      coverage-file:
+        description: Caminho relativo ao working-directory do JSON de cobertura (Istanbul ou coverage.py)
+        type: string
+        required: false
+        default: ''
+      coverage-core-path:
+        description: Prefixo relativo dos arquivos de núcleo (ex. packages/split-core)
+        type: string
+        required: false
+        default: ''
+      coverage-core-min:
+        description: Cobertura mínima de linhas (%) para o grupo núcleo
+        type: number
+        required: false
+        default: 90
+      coverage-default-min:
+        description: Cobertura mínima de linhas (%) para o resto (ou grupo geral)
+        type: number
+        required: false
+        default: 70
+      artifact-name:
+        description: Nome do artefato com cobertura e relatórios de teste
+        type: string
+        required: false
+        default: 'ci-reports'
+    outputs:
+      result:
+        description: Resultado final do job test (success, failure ou cancelled)
+        value: ${{ jobs.test.outputs.result }}
+      coverage:
+        description: Cobertura agregada total de linhas (%)
+        value: ${{ jobs.test.outputs.coverage }}
+      core-coverage:
+        description: Cobertura agregada de linhas do grupo núcleo (%) ou n/a
+        value: ${{ jobs.test.outputs.core-coverage }}
+
+# Menor privilégio: o reusable só pode manter ou restringir permissões do caller.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      result: ${{ steps.finalize.outputs.result }}
+      coverage: ${{ steps.coverage.outputs.coverage }}
+      core-coverage: ${{ steps.coverage.outputs.core-coverage }}
+    steps:
+      # persist-credentials: false evita gravar o GITHUB_TOKEN no .git/config.
+      - name: Checkout do repositório
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configurar Node.js
+        if: inputs.node-version != '' || inputs.node-version-file != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          node-version-file: ${{ inputs.node-version-file }}
+
+      - name: Configurar Python
+        if: inputs.python-version != ''
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      # Comandos vindos de inputs entram via env: (nunca interpolados em run:) contra script injection.
+      - name: Instalar dependências
+        if: inputs.install-command != ''
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CMD: ${{ inputs.install-command }}
+        run: |
+          set -euo pipefail
+          bash -euo pipefail -c "$CMD"
+
+      - name: Executar lint
+        if: inputs.lint-command != ''
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CMD: ${{ inputs.lint-command }}
+        run: |
+          set -euo pipefail
+          bash -euo pipefail -c "$CMD"
+
+      - name: Executar testes
+        if: inputs.test-command != ''
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CMD: ${{ inputs.test-command }}
+        run: |
+          set -euo pipefail
+          bash -euo pipefail -c "$CMD"
+
+      # Segundo checkout (somente .github/scripts do próprio template) via job.workflow_repository/sha,
+      # pois o contexto github dentro do reusable aponta para o repositório chamador.
+      - name: Checkout dos scripts de CI do template
+        if: inputs.coverage-file != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .factory-ci
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Verificar limiares de cobertura
+        id: coverage
+        if: inputs.coverage-file != ''
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COVERAGE_FILE: ${{ inputs.coverage-file }}
+          COVERAGE_CORE_PATH: ${{ inputs.coverage-core-path }}
+          COVERAGE_CORE_MIN: ${{ inputs.coverage-core-min }}
+          COVERAGE_DEFAULT_MIN: ${{ inputs.coverage-default-min }}
+        run: |
+          set -euo pipefail
+          args=(
+            "--file" "$COVERAGE_FILE"
+            "--default-min" "$COVERAGE_DEFAULT_MIN"
+            "--summary-file" "$GITHUB_STEP_SUMMARY"
+            "--output-file" "$GITHUB_OUTPUT"
+          )
+          if [[ -n "$COVERAGE_CORE_PATH" ]]; then
+            args+=("--core-path" "$COVERAGE_CORE_PATH" "--core-min" "$COVERAGE_CORE_MIN")
+          fi
+          python3 "${GITHUB_WORKSPACE}/.factory-ci/.github/scripts/check_coverage.py" "${args[@]}"
+
+      # Registra resultado do job mesmo em caso de falha para alimentar o policy-gate (t0.6).
+      - name: Registrar resultado final
+        id: finalize
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          HAS_COVERAGE: ${{ inputs.coverage-file != '' }}
+        run: |
+          set -euo pipefail
+          echo "result=${JOB_STATUS}" >> "$GITHUB_OUTPUT"
+          if [[ "$HAS_COVERAGE" != "true" ]]; then
+            {
+              echo "### Resumo do CI"
+              echo ""
+              echo "- Job \`test\`: **${JOB_STATUS}**"
+              echo "- Cobertura: não configurada (\`coverage-file\` vazio)"
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Enviar artefatos de cobertura e relatórios
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact-name }}
+          if-no-files-found: ignore
+          path: |
+            ${{ inputs.coverage-file != '' && format('{0}/{1}', inputs.working-directory, inputs.coverage-file) || '' }}
+            ${{ inputs.working-directory }}/coverage/
+            ${{ inputs.working-directory }}/junit.xml
+            ${{ inputs.working-directory }}/test-results/
+
+  contract:
+    name: contract
+    if: inputs.contract-command != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configurar Node.js
+        if: inputs.node-version != '' || inputs.node-version-file != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          node-version-file: ${{ inputs.node-version-file }}
+
+      - name: Configurar Python
+        if: inputs.python-version != ''
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Instalar dependências
+        if: inputs.install-command != ''
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CMD: ${{ inputs.install-command }}
+        run: |
+          set -euo pipefail
+          bash -euo pipefail -c "$CMD"
+
+      - name: Executar testes de contrato
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CMD: ${{ inputs.contract-command }}
+        run: |
+          set -euo pipefail
+          bash -euo pipefail -c "$CMD"
