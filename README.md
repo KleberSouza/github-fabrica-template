@@ -40,7 +40,7 @@ Este laboratório tem **dois repositórios públicos** na sua conta pessoal:
 
 ### Por que públicos?
 
-Ambos são públicos porque os **required reviewers** dos environments (gates humanos) funcionam em repositórios públicos em todos os planos, inclusive o Free (em repositórios privados, a documentação limita environments aos planos Pro e Team). Além disso, o laboratório pode ser usado como material de ensino.
+Ambos são públicos porque, segundo a documentação oficial do GitHub, os **required reviewers** dos environments (gates humanos) estão disponíveis **apenas em repositórios públicos** nos planos **Free, Pro e Team** (em repositórios privados, exigem Enterprise). Além disso, o laboratório pode ser usado como material de ensino.
 
 ### Como criar um app a partir do template
 
@@ -73,7 +73,7 @@ A fábrica é implementada **incrementalmente**, etapa por etapa. Cada etapa ter
 | **`t0.3.1-skills`** | ✅ Entregue | Migração do spec-kit de prompt files para Agent Skills (`.github/skills/speckit-*/SKILL.md`, `disable-model-invocation: true`) | `/speckit` aparece no chat do VS Code; `Chat: Open Customizations` → **Skills** lista 9 skills; no CLI `/skills list` |
 | **`t0.4-guardrails`** | 🟡 Em PR | Hook guard (`preToolUse`), CODEOWNERS, ruleset JSON (0 aprovações), environments e script de setup (`scripts/setup-github.py`) | `uvx --with pytest pytest tests/hooks tests/scripts -q`; teste manual do hook no Copilot CLI em pasta descartável |
 | **`t0.5-ci`** | 🟡 Em PR | `reusable-ci.yml`, `check_coverage.py` (90%/70%), `ci.yml` + `actionlint`, `dependabot.yml`, `docs/exemplos/ci-consumidor.yml`, `docs/pin-sha.md` e ruleset/setup com `ci / test` | `uvx --with pytest --with coverage coverage run --branch -m pytest tests -q && coverage json -o coverage.json`; `actionlint`; check `ci / test` verde no PR e chamada cross-repo via `@v1` |
-| **`t0.6-politica`** | ⬜ Pendente | Política em Python, via rápida e `reusable-policy-gate.yml` | Cenários A, B e C com PRs falsos; B e C esperam no `factory-approval` |
+| **`t0.6-politica`** | 🟡 Em PR | Política `.factory/autonomy-policy.yml`, avaliador `.factory/scripts/policy.py`, via rápida, `reusable-policy-gate.yml` (*report-only* no template) e `docs/exemplos/policy-gate-consumidor.yml` | `uvx --with pytest --with coverage --with pyyaml==6.0.4 coverage run --branch -m pytest tests -q`; `actionlint`; cenários A, B e C locais e no Job Summary do PR |
 | **`t0.7-deploy`** | ⬜ Pendente | `reusable-deploy.yml`: build + GitHub Release no `production-sim` | O Release só nasce depois do Approve and deploy |
 | **`t0.8-traces`** | ⬜ Pendente | Scripts Python, artifact, comentário no PR e publicação na branch `factory-data` | As 4 perguntas respondidas num PR; o trace permanece na branch depois |
 
@@ -307,20 +307,24 @@ Detalhes completos em [`docs/etapas/t0.4-guardrails.md`](docs/etapas/t0.4-guardr
 
 ---
 
-## 📂 Estrutura de arquivos (após t0.5)
+## 📂 Estrutura de arquivos (após t0.6)
 
 ```
 github-fabrica-template/
 ├── README.md                          # você está aqui
 ├── AGENTS.md                          # regras gerais para qualquer agente
-├── .coveragerc                        # escopo do coverage.py (scripts; exclui tests/)
+├── .coveragerc                        # escopo do coverage.py (scripts + policy; exclui tests/)
 ├── .factory/
-│   └── executor.yml                   # quem executa as etapas (local)
+│   ├── autonomy-policy.yml            # política de autonomia versionada (policy-as-code)
+│   ├── executor.yml                   # quem executa as etapas (local)
+│   └── scripts/
+│       └── policy.py                  # avaliador determinístico da política (fail-closed)
 ├── .specify/                          # gerado por specify init
 │   ├── memory/constitution.md         # constitution com os 10 princípios da fábrica
 │   ├── templates/                     # modelos de spec, plan, tasks e checklist
 │   └── scripts/                       # scripts auxiliares do spec-kit
 ├── .github/
+│   ├── actionlint.yaml                # ignora falso positivo de job.workflow_repository/sha
 │   ├── CODEOWNERS                     # donos dos caminhos críticos da fábrica
 │   ├── copilot-instructions.md        # instruções repo-wide para o Copilot
 │   ├── dependabot.yml                 # atualização semanal agrupada das GitHub Actions
@@ -332,7 +336,8 @@ github-fabrica-template/
 │   │   └── check_coverage.py          # gate de cobertura de linhas (Istanbul + coverage.py)
 │   ├── workflows/
 │   │   ├── reusable-ci.yml            # workflow reutilizável genérico de CI (workflow_call)
-│   │   └── ci.yml                     # caller do template (ci / test + workflows-lint)
+│   │   ├── reusable-policy-gate.yml   # workflow reutilizável do policy-gate (workflow_call)
+│   │   └── ci.yml                     # caller do template (ci / test, policy-gate report-only, workflows-lint)
 │   ├── rulesets/
 │   │   └── main-protection.json       # ruleset da branch main (0 aprovações + ci / test)
 │   ├── instructions/
@@ -360,6 +365,8 @@ github-fabrica-template/
 ├── tests/
 │   ├── ci/
 │   │   └── test_check_coverage.py     # testes unitários do gate de cobertura
+│   ├── factory/
+│   │   └── test_policy.py             # testes unitários do avaliador de política
 │   ├── hooks/
 │   │   └── test_guard.py              # testes unitários do hook guard
 │   └── scripts/
@@ -367,25 +374,27 @@ github-fabrica-template/
 └── docs/
     ├── pin-sha.md                     # guia de pinning por SHA completo vs. @v1
     ├── exemplos/
-    │   └── ci-consumidor.yml          # exemplo de caller de CI para apps consumidores
+    │   ├── ci-consumidor.yml          # exemplo de caller de CI para apps consumidores
+    │   └── policy-gate-consumidor.yml # exemplo de caller CI + policy-gate (enforce: true)
     └── etapas/
         ├── t0.1-esqueleto.md          # lição da etapa 1
         ├── t0.2-contratos.md          # lição da etapa 2
         ├── t0.3-agentes.md            # lição da etapa 3
         ├── t0.3.1-skills.md           # lição da etapa corretiva 3.1 (Agent Skills)
         ├── t0.4-guardrails.md         # lição da etapa 4 (guardrails)
-        └── t0.5-ci.md                 # lição da etapa 5 (CI reutilizável e cobertura)
+        ├── t0.5-ci.md                 # lição da etapa 5 (CI reutilizável e cobertura)
+        └── t0.6-politica.md           # lição da etapa 6 (política de autonomia e policy-gate)
 ```
 
 ### O que vem nas etapas seguintes
 
-Nas próximas etapas (t0.6 a t0.8), você vai adicionar:
+Nas próximas etapas (t0.7 e t0.8), você vai adicionar:
 
-- **`.factory/`**: política de autonomia, scripts Python e workflows SDD
-- **`.github/workflows/`**: reusable workflows de policy-gate, deploy e traces
-- **`docs/`**: walkthrough, ADRs e lições das etapas t0.6 a t0.8
+- **`.factory/`**: schema e scripts de traces (`write_trace.py`, `publish_traces.py`) e workflow SDD
+- **`.github/workflows/`**: reusable workflows de deploy simulado (`reusable-deploy.yml`) e traces (`reusable-trace.yml`)
+- **`docs/`**: walkthrough, ADRs e lições das etapas t0.7 e t0.8
 
-**Placeholder para etapas futuras**: Essas pastas e arquivos serão criados nas etapas t0.6 a t0.8.
+**Placeholder para etapas futuras**: Essas pastas e arquivos serão criados nas etapas t0.7 e t0.8.
 
 ---
 
@@ -393,9 +402,9 @@ Nas próximas etapas (t0.6 a t0.8), você vai adicionar:
 
 1. **Clone este repositório** (ou crie um app a partir dele com **Use this template**)
 2. **Instale os pré-requisitos** (Python, uv, Node.js, Docker, etc.)
-3. **Leia a lição da etapa atual**: [`docs/etapas/t0.5-ci.md`](docs/etapas/t0.5-ci.md) (e o guia [`docs/pin-sha.md`](docs/pin-sha.md))
-4. **Valide o CI e os guardrails**: rode os testes com cobertura (`uvx --with pytest --with coverage coverage run --branch -m pytest tests -q`), valide os workflows com `actionlint` e, após o merge na `main`, crie a tag `v1` e aplique o ruleset com `python3 scripts/setup-github.py --dry-run` seguido de `--apply`
-5. **Continue para a próxima etapa** (`t0.6-politica`: política de autonomia e `reusable-policy-gate.yml`)
+3. **Leia a lição da etapa atual**: [`docs/etapas/t0.6-politica.md`](docs/etapas/t0.6-politica.md)
+4. **Valide os testes, a cobertura e os workflows**: rode `uvx --with pytest --with coverage --with pyyaml==6.0.4 coverage run --branch -m pytest tests -q`, confira `check_coverage.py` com `--core-path .github/hooks/scripts,.factory/scripts` e valide com `actionlint`
+5. **Continue para a próxima etapa** (`t0.7-deploy`: `reusable-deploy.yml` com build + GitHub Release no `production-sim`)
 
 ---
 
@@ -446,4 +455,4 @@ Este projeto é material educacional para estudo do exame GitHub GH-600. Use, co
 ---
 
 **Autor**: Kleber Souza (professor, estudando para o exame GH-600)  
-**Versão**: t0.5-ci (5 dez 2026)
+**Versão**: t0.6-politica (5 dez 2026)

@@ -1,0 +1,322 @@
+# Workflow reutilizável de policy-gate da fábrica (t0.6-politica).
+#
+# IMPORTANTE PARA O WORKFLOW CHAMADOR (caller):
+# Este gate deve rodar nos eventos de Pull Request:
+#   pull_request:
+#     types: [opened, synchronize, reopened, edited, labeled]
+# Incluir `edited` e `labeled` garante reavaliação quando o corpo do PR (Issue, Spec,
+# Risk Tier, Lane) ou labels são alterados sem novo commit.
+#
+# O nome do required status check gerado no PR segue o padrão:
+#   <id do job no caller> / gate   (ex.: `policy-gate / gate`).
+#
+# Segurança:
+# - A política YAML é lida SEMPRE da branch base (`origin/<base_ref>` em PRs ou default branch),
+#   nunca da branch do PR/agente (evita que o agente afrouxe a própria regra).
+# - Política ausente ou inválida resulta em decisão `human` (fail-closed).
+# - Todos os valores vindos de inputs ou do contexto `github` passam por `env:` (nunca
+#   interpolados diretamente em `run:`), prevenindo script injection.
+# - Modo `enforce: false` (report-only) avalia e publica o resumo, mas NUNCA executa o job
+#   `human-approval` (evitando criar um environment sem proteção em repositórios onde ele
+#   ainda não existe) nem falha o check `gate`.
+
+name: Reusable Policy Gate
+
+on:
+  workflow_call:
+    inputs:
+      policy-path:
+        description: Caminho relativo do arquivo YAML da política na branch base
+        type: string
+        required: false
+        default: '.factory/autonomy-policy.yml'
+      stage:
+        description: Etapa explícita da fábrica (vazio detecta automaticamente pelos arquivos)
+        type: string
+        required: false
+        default: ''
+      ci-workflow:
+        description: Nome do arquivo do workflow de CI usado para contar falhas seguidas
+        type: string
+        required: false
+        default: 'ci.yml'
+      ci-result:
+        description: Resultado atual do job de CI (ex. success, failure, cancelled)
+        type: string
+        required: false
+        default: 'success'
+      approval-environment:
+        description: Nome do environment com required reviewers usado quando a decisão for human
+        type: string
+        required: false
+        default: 'factory-approval'
+      enforce:
+        description: Se false (report-only), avalia e publica o resultado sem rodar human-approval nem falhar o gate
+        type: boolean
+        required: false
+        default: true
+      python-version:
+        description: Versão do Python usada para executar o avaliador da política
+        type: string
+        required: false
+        default: '3.12'
+    outputs:
+      decision:
+        description: Decisão final da política (auto, human ou blocked)
+        value: ${{ jobs.evaluate.outputs.decision }}
+      tier:
+        description: Risk tier efetivo calculado (low, medium, high ou critical)
+        value: ${{ jobs.evaluate.outputs.tier }}
+      lane:
+        description: Via efetiva (fast ou normal)
+        value: ${{ jobs.evaluate.outputs.lane }}
+      stage:
+        description: Etapa avaliada (spec_approval, plan_approval, implement, merge_review ou deploy)
+        value: ${{ jobs.evaluate.outputs.stage }}
+
+# Menor privilégio: apenas leitura de código, metadados de PR e histórico de runs do Actions.
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  evaluate:
+    name: evaluate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      decision: ${{ steps.eval.outputs.decision }}
+      tier: ${{ steps.eval.outputs.tier }}
+      lane: ${{ steps.eval.outputs.lane }}
+      stage: ${{ steps.eval.outputs.stage }}
+      escalated: ${{ steps.eval.outputs.escalated }}
+      consecutive-failures: ${{ steps.eval.outputs.consecutive-failures }}
+      max-retries: ${{ steps.eval.outputs.max-retries }}
+    steps:
+      # fetch-depth: 0 permite comparar HEAD com origin/<base_ref> e ler a política da branch base.
+      - name: Checkout do repositório chamador
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Segundo checkout (somente .factory/scripts do template) via job.workflow_repository/sha,
+      # pois o contexto github dentro do reusable aponta para o repositório chamador.
+      - name: Checkout do avaliador de política do template
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .factory-policy
+          sparse-checkout: .factory/scripts
+          persist-credentials: false
+
+      - name: Configurar Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Instalar PyYAML
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check pyyaml==6.0.4
+
+      - name: Avaliar política de autonomia
+        id: eval
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          REF_NAME: ${{ github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          POLICY_PATH: ${{ inputs.policy-path }}
+          STAGE_INPUT: ${{ inputs.stage }}
+          CI_WORKFLOW: ${{ inputs.ci-workflow }}
+          CI_RESULT: ${{ inputs.ci-result }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          ENFORCE: ${{ inputs.enforce }}
+          RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          WORK_DIR="$(mktemp -d)"
+          trap 'rm -rf "$WORK_DIR"' EXIT
+
+          # 1. Ler a política SEMPRE da branch base (nunca da branch do PR).
+          #    No primeiro PR que introduz a política, o arquivo ainda não existe na base:
+          #    não criamos o arquivo e deixamos o avaliador decidir `human` (fail-closed).
+          if [[ -n "$BASE_REF" ]]; then
+            TARGET_REF="origin/${BASE_REF}"
+          else
+            TARGET_REF="origin/${DEFAULT_BRANCH:-main}"
+          fi
+
+          if ! git show "${TARGET_REF}:${POLICY_PATH}" > "$WORK_DIR/policy.yml" 2>/dev/null; then
+            rm -f "$WORK_DIR/policy.yml"
+            echo "::notice::Política '${POLICY_PATH}' não encontrada em '${TARGET_REF}' (fail-closed: decisão human)."
+          fi
+
+          # 2. Listar arquivos alterados no PR (ou lista vazia fora de PR).
+          if [[ -n "$BASE_REF" ]]; then
+            git diff --name-only "origin/${BASE_REF}...HEAD" > "$WORK_DIR/changed-files.txt"
+          else
+            : > "$WORK_DIR/changed-files.txt"
+          fi
+
+          # 3. Salvar corpo do PR recebido via env (sem interpolação em run:).
+          printf '%s' "$PR_BODY" > "$WORK_DIR/pr-body.md"
+
+          # 4. Consultar histórico recente do workflow de CI para contar falhas seguidas.
+          BRANCH_FOR_CI="${HEAD_REF:-$REF_NAME}"
+          echo "[]" > "$WORK_DIR/ci-conclusions.json"
+          if [[ -n "$CI_WORKFLOW" && -n "$BRANCH_FOR_CI" ]]; then
+            if gh run list \
+              --workflow "$CI_WORKFLOW" \
+              --branch "$BRANCH_FOR_CI" \
+              --limit 10 \
+              --json databaseId,conclusion > "$WORK_DIR/ci-runs-raw.json" 2>/dev/null; then
+              python3 - "$WORK_DIR/ci-runs-raw.json" "$WORK_DIR/ci-conclusions.json" "$RUN_ID" "$CI_RESULT" <<'PY'
+          import json
+          import sys
+
+          raw_path, out_path, run_id_s, ci_res = sys.argv[1:5]
+          with open(raw_path, encoding="utf-8") as fh:
+              runs = json.load(fh)
+          if isinstance(runs, list):
+              # Se o policy-gate roda dentro do mesmo workflow de CI, o run atual ainda está
+              # em andamento (conclusion vazia); substituímos pelo resultado real do job `ci`.
+              same_workflow = any(str(r.get("databaseId", "")) == run_id_s for r in runs if isinstance(r, dict))
+              if same_workflow:
+                  filtered = [r for r in runs if isinstance(r, dict) and str(r.get("databaseId", "")) != run_id_s]
+                  runs = [{"conclusion": ci_res}] + filtered
+          else:
+              runs = []
+          with open(out_path, "w", encoding="utf-8") as fh:
+              json.dump(runs, fh)
+          PY
+            else
+              echo "::warning::Não foi possível consultar execuções do workflow '${CI_WORKFLOW}' via gh run list; assumindo 0 falhas seguidas."
+            fi
+          fi
+
+          # 5. Executar avaliador da política e gravar outputs + Job Summary.
+          args=(
+            "--policy" "$WORK_DIR/policy.yml"
+            "--changed-files" "$WORK_DIR/changed-files.txt"
+            "--pr-body-file" "$WORK_DIR/pr-body.md"
+            "--ci-conclusions-file" "$WORK_DIR/ci-conclusions.json"
+            "--ci-result" "$CI_RESULT"
+            "--output-file" "$GITHUB_OUTPUT"
+            "--summary-file" "$GITHUB_STEP_SUMMARY"
+          )
+          if [[ -n "$STAGE_INPUT" ]]; then
+            args+=("--stage" "$STAGE_INPUT")
+          fi
+
+          python3 "${GITHUB_WORKSPACE}/.factory-policy/.factory/scripts/policy.py" "${args[@]}"
+
+          if [[ "$ENFORCE" != "true" ]]; then
+            {
+              echo ""
+              echo "> **Modo report-only (\`enforce: false\`)**: decisão calculada e publicada, mas o job \`human-approval\` não é acionado e o check \`gate\` não bloqueia o PR."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # Este job só executa quando enforce=true e a política decidiu `human`.
+  # Ele referencia o environment (ex.: factory-approval) e fica em estado "Waiting"
+  # até que um revisor obrigatório clique em "Review deployments -> Approve and deploy".
+  human-approval:
+    name: human-approval
+    needs: evaluate
+    if: inputs.enforce && needs.evaluate.outputs.decision == 'human'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ inputs.approval-environment }}
+    steps:
+      - name: Registrar aprovação humana
+        env:
+          APPROVAL_ENV: ${{ inputs.approval-environment }}
+          ACTOR: ${{ github.actor }}
+          TIER: ${{ needs.evaluate.outputs.tier }}
+          LANE: ${{ needs.evaluate.outputs.lane }}
+          STAGE: ${{ needs.evaluate.outputs.stage }}
+          ESCALATED: ${{ needs.evaluate.outputs.escalated }}
+        run: |
+          set -euo pipefail
+          echo "Aprovação humana registrada no environment '${APPROVAL_ENV}'."
+          echo "Ator do disparo: ${ACTOR} | Etapa: ${STAGE} | Risk Tier: ${TIER} | Via: ${LANE} | Escalonado: ${ESCALATED}"
+          {
+            echo "### Aprovação humana concedida"
+            echo ""
+            echo "- **Environment**: \`${APPROVAL_ENV}\`"
+            echo "- **Etapa**: \`${STAGE}\`"
+            echo "- **Risk Tier**: \`${TIER}\`"
+            echo "- **Via**: \`${LANE}\`"
+            echo "- **Escalonado por falhas**: \`${ESCALATED}\`"
+            echo "- **Disparado por**: \`${ACTOR}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Job final usado como REQUIRED STATUS CHECK no ruleset (ex.: `policy-gate / gate`).
+  gate:
+    name: gate
+    needs: [evaluate, human-approval]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Consolidar decisão do policy-gate
+        env:
+          EVAL_RESULT: ${{ needs.evaluate.result }}
+          APPROVAL_RESULT: ${{ needs.human-approval.result }}
+          DECISION: ${{ needs.evaluate.outputs.decision }}
+          TIER: ${{ needs.evaluate.outputs.tier }}
+          LANE: ${{ needs.evaluate.outputs.lane }}
+          STAGE: ${{ needs.evaluate.outputs.stage }}
+          ESCALATED: ${{ needs.evaluate.outputs.escalated }}
+          CONSECUTIVE_FAILURES: ${{ needs.evaluate.outputs.consecutive-failures }}
+          MAX_RETRIES: ${{ needs.evaluate.outputs.max-retries }}
+          ENFORCE: ${{ inputs.enforce }}
+          APPROVAL_ENV: ${{ inputs.approval-environment }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$EVAL_RESULT" != "success" ]]; then
+            echo "::error::O job 'evaluate' não concluiu com sucesso (status='${EVAL_RESULT}')."
+            exit 1
+          fi
+
+          if [[ "$ENFORCE" != "true" ]]; then
+            echo "::notice::Policy gate em modo report-only (enforce=false): decision=${DECISION}, tier=${TIER}, lane=${LANE}, stage=${STAGE}, escalated=${ESCALATED}."
+            exit 0
+          fi
+
+          case "$DECISION" in
+            auto)
+              echo "Policy gate aprovado automaticamente (decision=auto, tier=${TIER}, lane=${LANE}, stage=${STAGE})."
+              exit 0
+              ;;
+            human)
+              if [[ "$APPROVAL_RESULT" == "success" ]]; then
+                echo "Policy gate aprovado após revisão humana no environment '${APPROVAL_ENV}'."
+                exit 0
+              fi
+              echo "::error::Decisão 'human' exige aprovação no environment '${APPROVAL_ENV}' (human-approval='${APPROVAL_RESULT}')."
+              exit 1
+              ;;
+            blocked)
+              ATTEMPT="${CONSECUTIVE_FAILURES:-1}"
+              if [[ "$ATTEMPT" == "0" ]]; then
+                ATTEMPT="1"
+              fi
+              LIMIT="${MAX_RETRIES:-2}"
+              echo "::error::CI falhando abaixo do limite: corrija e tente de novo (tentativa ${ATTEMPT} de ${LIMIT})."
+              exit 1
+              ;;
+            *)
+              echo "::error::Decisão inesperada do avaliador ('${DECISION}'): bloqueado por fail-closed."
+              exit 1
+              ;;
+          esac

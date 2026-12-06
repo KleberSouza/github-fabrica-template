@@ -1,10 +1,14 @@
-# Workflow de CI do próprio repositório template (t0.5-ci).
+# Workflow de CI e policy-gate do próprio repositório template (t0.5-ci + t0.6-politica).
 #
 # 1. O job `ci` chama o reusable workflow local (`./.github/workflows/reusable-ci.yml`)
-#    para testar as ferramentas Python do template (hooks, scripts de CI e setup-github)
-#    com cobertura medida pelo `.coveragerc` (90% em .github/hooks/scripts, 70% no resto).
-#    O required status check no ruleset é `ci / test` (job do caller / job do reusable).
-# 2. O job `workflows-lint` valida todos os arquivos YAML em `.github/workflows/` com actionlint.
+#    para testar as ferramentas Python do template (hooks, scripts de CI, política e setup-github)
+#    com cobertura medida pelo `.coveragerc` (90% em .github/hooks/scripts e .factory/scripts,
+#    70% no resto). O required status check no ruleset é `ci / test`.
+# 2. O job `policy-gate` chama `./.github/workflows/reusable-policy-gate.yml` em modo
+#    report-only (`enforce: false`) no próprio template, para validar o avaliador sem criar
+#    nem exigir environment ao vivo aqui. Nos apps consumidores (ex.: conta-bar), use
+#    `enforce: true` — veja `docs/exemplos/policy-gate-consumidor.yml`.
+# 3. O job `workflows-lint` valida todos os arquivos YAML em `.github/workflows/` com actionlint.
 #
 # Exemplo de como um repositório consumidor (ex.: conta-bar) chama o mesmo reusable:
 #   jobs:
@@ -26,6 +30,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited, labeled]
   push:
     branches:
       - main
@@ -46,12 +51,28 @@ jobs:
     uses: ./.github/workflows/reusable-ci.yml
     with:
       python-version: '3.12'
-      install-command: 'python -m pip install --upgrade pip pytest coverage'
+      install-command: 'python -m pip install --upgrade pip pytest coverage pyyaml==6.0.4'
       test-command: 'coverage run --branch -m pytest tests -q && coverage json -o coverage.json'
       coverage-file: 'coverage.json'
-      coverage-core-path: '.github/hooks/scripts'
+      coverage-core-path: '.github/hooks/scripts,.factory/scripts'
       coverage-core-min: 90
       coverage-default-min: 70
+
+  # Report-only no template (`enforce: false`) para publicar a avaliação sem acionar nem criar
+  # o environment `factory-approval` ao vivo. Em apps consumidores, use `enforce: true` e
+  # adicione `policy-gate / gate` ao ruleset com `setup-github.py --require-check "policy-gate / gate"`.
+  policy-gate:
+    needs: ci
+    if: always()
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    uses: ./.github/workflows/reusable-policy-gate.yml
+    with:
+      ci-workflow: 'ci.yml'
+      ci-result: ${{ needs.ci.result }}
+      enforce: false
 
   workflows-lint:
     runs-on: ubuntu-latest
