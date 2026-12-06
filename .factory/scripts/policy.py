@@ -722,6 +722,7 @@ def write_output_file(
     max_retries: int = 2,
 ) -> None:
     """Anexa as saídas chave=valor no formato do ``$GITHUB_OUTPUT``."""
+    reason_line = "; ".join(result.reasons).replace("\r", " ").replace("\n", " ").strip()
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as fh:
         fh.write(f"decision={result.decision}\n")
@@ -731,6 +732,7 @@ def write_output_file(
         fh.write(f"escalated={'true' if result.escalated else 'false'}\n")
         fh.write(f"consecutive-failures={consecutive_failures}\n")
         fh.write(f"max-retries={max_retries}\n")
+        fh.write(f"reason={reason_line}\n")
 
 
 def _parse_conclusions_text(raw_text: str) -> list[str | None]:

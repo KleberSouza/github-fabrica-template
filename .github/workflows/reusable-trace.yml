@@ -1,0 +1,313 @@
+# Workflow reutilizável de observabilidade e publicação de traces da fábrica (t0.8-traces).
+#
+# Consolida os artefatos `factory-trace-*` produzidos pelos demais reusable workflows
+# (`reusable-ci.yml`, `reusable-policy-gate.yml`, `reusable-deploy.yml`), consulta o histórico
+# de aprovações de environments do run (`GET .../actions/runs/{run_id}/approvals`), responde
+# às 4 perguntas no Job Summary, publica/atualiza um comentário fixo (sticky) no Pull Request
+# e arquiva os traces em JSON na branch duradoura `factory-data`.
+#
+# Segurança e permissões:
+# - Menor privilégio no topo: apenas `contents: read` e `actions: read`.
+# - `pull-requests: write` é concedida SOMENTE ao job `comment`.
+# - `contents: write` é concedida SOMENTE ao job `publish`.
+# - Regra do GitHub Actions: um reusable workflow só pode manter ou restringir permissões
+#   concedidas pelo caller (nunca elevar). O job que chama este workflow precisa declarar as
+#   permissões exigidas pelos jobs ativos/declarados (`contents: write`, `pull-requests: write`,
+#   `actions: read`), e cada job interno reduz ao mínimo necessário.
+# - Eventos feitos com `GITHUB_TOKEN` (como o push na branch `factory-data`) não disparam novos
+#   workflow runs (exceto `workflow_dispatch` e `repository_dispatch`). Mesmo assim, apps devem
+#   configurar `push: branches-ignore: [factory-data]` como defesa em profundidade.
+
+name: Reusable Trace
+
+on:
+  workflow_call:
+    inputs:
+      comment:
+        description: Publica ou atualiza comentário sticky no Pull Request com As 4 perguntas
+        type: boolean
+        required: false
+        default: true
+      publish:
+        description: Publica traces consolidados na branch duradoura de dados (ex. factory-data)
+        type: boolean
+        required: false
+        default: true
+      data-branch:
+        description: Nome da branch dedicada ao histórico duradouro de traces
+        type: string
+        required: false
+        default: 'factory-data'
+      retention-days:
+        description: Dias de retenção do artefato consolidado factory-traces (máximo 90 em repo público)
+        type: number
+        required: false
+        default: 90
+
+# Menor privilégio no nível do workflow (usado pelo job `collect`).
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  collect:
+    name: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      has-traces: ${{ steps.merge.outputs.has-traces }}
+      trace-count: ${{ steps.merge.outputs.trace-count }}
+    steps:
+      - name: Baixar artefatos de trace dos jobs
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: 'factory-trace-*'
+          path: raw-traces
+          merge-multiple: true
+
+      # Checkout sparse apenas dos scripts de trace do template via job.workflow_repository/sha.
+      - name: Checkout dos scripts de trace do template
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .factory-trace-tools
+          sparse-checkout: |
+            .factory/scripts
+            .factory/trace.schema.json
+          persist-credentials: false
+
+      - name: Consultar aprovações de environments do workflow run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/trace-bundle"
+          if ! gh api "repos/${REPO}/actions/runs/${RUN_ID}/approvals" > "${RUNNER_TEMP}/trace-bundle/approvals.json" 2>/dev/null; then
+            echo "::warning::Não foi possível consultar aprovações do run ${RUN_ID}; seguindo sem dados de aprovação."
+            echo "[]" > "${RUNNER_TEMP}/trace-bundle/approvals.json"
+          fi
+
+      - name: Consolidar traces e gerar resumo (As 4 perguntas)
+        id: merge
+        run: |
+          set -euo pipefail
+          mkdir -p raw-traces "${RUNNER_TEMP}/trace-bundle"
+          python3 "${GITHUB_WORKSPACE}/.factory-trace-tools/.factory/scripts/publish_traces.py" merge \
+            --in-dir raw-traces \
+            --approvals-file "${RUNNER_TEMP}/trace-bundle/approvals.json" \
+            --out "${RUNNER_TEMP}/trace-bundle/merged.json" \
+            --summary-file "$GITHUB_STEP_SUMMARY" \
+            --markdown-file "${RUNNER_TEMP}/trace-bundle/comment.md"
+
+          count="$(python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1], encoding="utf-8"))))' "${RUNNER_TEMP}/trace-bundle/merged.json")"
+          echo "trace-count=${count}" >> "$GITHUB_OUTPUT"
+          if [[ "$count" -gt 0 ]]; then
+            echo "has-traces=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has-traces=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Nenhum trace encontrado para consolidar neste workflow run."
+          fi
+
+      - name: Enviar artefato consolidado factory-traces
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: factory-traces
+          path: ${{ runner.temp }}/trace-bundle
+          retention-days: ${{ inputs.retention-days }}
+          if-no-files-found: warn
+
+  comment:
+    name: comment
+    needs: collect
+    if: inputs.comment && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    # Menor privilégio: escrita em PR apenas neste job.
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Baixar artefato consolidado factory-traces
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: factory-traces
+          path: trace-bundle
+
+      - name: Publicar ou atualizar comentário sticky no Pull Request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$PR_NUMBER" ]]; then
+            echo "::warning::Número do Pull Request indisponível; comentário de trace pulado."
+            exit 0
+          fi
+          if [[ ! -f "trace-bundle/comment.md" ]]; then
+            echo "::warning::Arquivo trace-bundle/comment.md ausente; comentário de trace pulado."
+            exit 0
+          fi
+
+          COMMENTS_FILE="${RUNNER_TEMP}/pr-comments.json"
+          if ! gh api --paginate --slurp "repos/${REPO}/issues/${PR_NUMBER}/comments" > "$COMMENTS_FILE" 2>/dev/null; then
+            echo "::warning::Não foi possível listar comentários do PR #${PR_NUMBER} (ex.: fork ou token somente leitura)."
+            exit 0
+          fi
+
+          COMMENT_ID="$(python3 -c '
+          import json, sys
+          marker = "<!-- factory-trace -->"
+          pages = json.load(open(sys.argv[1], encoding="utf-8"))
+          items = []
+          for page in pages:
+              if isinstance(page, list):
+                  items.extend(page)
+              elif isinstance(page, dict):
+                  items.append(page)
+          for item in items:
+              if isinstance(item, dict) and marker in str(item.get("body") or ""):
+                  print(item.get("id", ""))
+                  break
+          ' "$COMMENTS_FILE")"
+
+          if [[ -n "$COMMENT_ID" ]]; then
+            if ! gh api --method PATCH "repos/${REPO}/issues/comments/${COMMENT_ID}" -F "body=@trace-bundle/comment.md" >/dev/null 2>&1; then
+              echo "::warning::Falha ao atualizar comentário sticky ${COMMENT_ID} no PR #${PR_NUMBER} (ex.: PR de fork com token somente leitura)."
+              exit 0
+            fi
+            echo "Comentário sticky ${COMMENT_ID} atualizado no PR #${PR_NUMBER}."
+          else
+            if ! gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -F "body=@trace-bundle/comment.md" >/dev/null 2>&1; then
+              echo "::warning::Falha ao criar comentário de trace no PR #${PR_NUMBER} (ex.: PR de fork com token somente leitura)."
+              exit 0
+            fi
+            echo "Comentário sticky criado no PR #${PR_NUMBER}."
+          fi
+
+  publish:
+    name: publish
+    needs: collect
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    # Menor privilégio: escrita de conteúdo apenas neste job.
+    permissions:
+      contents: write
+    concurrency:
+      group: factory-data-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - name: Baixar artefato consolidado factory-traces
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: factory-traces
+          path: trace-bundle
+
+      - name: Checkout do repositório chamador
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo-main
+          fetch-depth: 1
+          persist-credentials: true
+
+      - name: Checkout dos scripts de trace do template
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .factory-trace-tools
+          sparse-checkout: |
+            .factory/scripts
+            .factory/trace.schema.json
+          persist-credentials: false
+
+      # Push com GITHUB_TOKEN não dispara novos workflow runs (exceto workflow_dispatch e
+      # repository_dispatch); mesmo assim, apps mantêm `branches-ignore: [factory-data]`.
+      - name: Publicar traces na branch de dados (sem force-push)
+        env:
+          DATA_BRANCH: ${{ inputs.data-branch }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f "trace-bundle/merged.json" ]]; then
+            echo "::warning::Arquivo trace-bundle/merged.json ausente; publicação na branch '${DATA_BRANCH}' pulada."
+            exit 0
+          fi
+
+          COUNT="$(python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1], encoding="utf-8"))))' trace-bundle/merged.json)"
+          if [[ "$COUNT" -eq 0 ]]; then
+            echo "::notice::Nenhum trace a publicar na branch '${DATA_BRANCH}'."
+            exit 0
+          fi
+
+          WORKTREE_DIR="${RUNNER_TEMP}/factory-data-wt"
+          rm -rf "$WORKTREE_DIR"
+
+          cd repo-main
+          if git ls-remote --exit-code --heads origin "$DATA_BRANCH" >/dev/null 2>&1; then
+            git fetch origin "${DATA_BRANCH}:refs/remotes/origin/${DATA_BRANCH}"
+            git worktree add -B "$DATA_BRANCH" "$WORKTREE_DIR" "origin/${DATA_BRANCH}"
+          else
+            git worktree add --detach "$WORKTREE_DIR"
+            git -C "$WORKTREE_DIR" switch --orphan "$DATA_BRANCH"
+            cat > "${WORKTREE_DIR}/README.md" <<'EOF'
+          # factory-data
+
+          Esta branch guarda o histórico duradouro de **traces** em JSON gerados pela fábrica de agentes.
+
+          - Os artifacts do GitHub Actions expiram em 90 dias por padrão (e em repositórios públicos o máximo configurável também é 90 dias); esta branch preserva a trilha de auditoria e alimentará o painel futuro (`factory-dashboard.yml`).
+          - Esta branch é gerenciada automaticamente por `reusable-trace.yml` (`github-actions[bot]`). Não edite manualmente nem abra PRs contra ela.
+          EOF
+          fi
+
+          python3 "${GITHUB_WORKSPACE}/.factory-trace-tools/.factory/scripts/publish_traces.py" stage-publish \
+            --merged "${GITHUB_WORKSPACE}/trace-bundle/merged.json" \
+            --dest-dir "$WORKTREE_DIR"
+
+          cd "$WORKTREE_DIR"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if [[ -z "$(git status --porcelain)" ]]; then
+            echo "::notice::Traces já estavam publicados e idênticos na branch '${DATA_BRANCH}' (idempotente)."
+            exit 0
+          fi
+
+          git add -A
+          git commit -m "chore(traces): registra traces do run ${RUN_ID}"
+
+          # Até 3 tentativas (fetch + rebase em caso de non-fast-forward). NUNCA force-push.
+          for attempt in 1 2 3; do
+            if git push origin "HEAD:refs/heads/${DATA_BRANCH}"; then
+              echo "Traces publicados com sucesso na branch '${DATA_BRANCH}' (tentativa ${attempt})."
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "::warning::Push para '${DATA_BRANCH}' falhou na tentativa ${attempt}; executando fetch + rebase."
+              if git fetch origin "${DATA_BRANCH}:refs/remotes/origin/${DATA_BRANCH}" 2>/dev/null; then
+                git rebase "origin/${DATA_BRANCH}"
+              else
+                echo "::warning::Não foi possível fazer push nem atualizar '${DATA_BRANCH}' (ex.: PR de fork com token somente leitura)."
+                exit 0
+              fi
+            fi
+          done
+
+          echo "::warning::Não foi possível publicar traces na branch '${DATA_BRANCH}' após 3 tentativas."
+          exit 0

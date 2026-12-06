@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "python3 .github/hooks/scripts/audit.py",
+        "powershell": "python .github/hooks/scripts/audit.py",
+        "cwd": ".",
+        "timeoutSec": 5
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "bash": "python3 .github/hooks/scripts/audit.py",
+        "powershell": "python .github/hooks/scripts/audit.py",
+        "cwd": ".",
+        "timeoutSec": 5
+      }
+    ],
+    "postToolUseFailure": [
+      {
+        "type": "command",
+        "bash": "python3 .github/hooks/scripts/audit.py",
+        "powershell": "python .github/hooks/scripts/audit.py",
+        "cwd": ".",
+        "timeoutSec": 5
+      }
+    ]
+  }
+}

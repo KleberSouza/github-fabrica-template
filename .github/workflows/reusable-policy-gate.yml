@@ -96,6 +96,7 @@ jobs:
       escalated: ${{ steps.eval.outputs.escalated }}
       consecutive-failures: ${{ steps.eval.outputs.consecutive-failures }}
       max-retries: ${{ steps.eval.outputs.max-retries }}
+      reason: ${{ steps.eval.outputs.reason }}
     steps:
       # fetch-depth: 0 permite comparar HEAD com origin/<base_ref> e ler a política da branch base.
       - name: Checkout do repositório chamador
@@ -320,3 +321,83 @@ jobs:
               exit 1
               ;;
           esac
+
+      - name: Checkout dos scripts de trace do template
+        if: always()
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .factory-trace
+          sparse-checkout: |
+            .factory/scripts
+            .factory/trace.schema.json
+          persist-credentials: false
+
+      - name: Emitir trace do policy-gate
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          JOB_STATUS: ${{ job.status }}
+          DECISION: ${{ needs.evaluate.outputs.decision }}
+          TIER: ${{ needs.evaluate.outputs.tier }}
+          LANE: ${{ needs.evaluate.outputs.lane }}
+          EVAL_STAGE: ${{ needs.evaluate.outputs.stage }}
+          ESCALATED: ${{ needs.evaluate.outputs.escalated }}
+          CONSECUTIVE_FAILURES: ${{ needs.evaluate.outputs.consecutive-failures }}
+          REASON: ${{ needs.evaluate.outputs.reason }}
+          APPROVAL_ENV: ${{ inputs.approval-environment }}
+          ENFORCE: ${{ inputs.enforce }}
+          GITHUB_PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          TRACE_DIR="${RUNNER_TEMP}/factory-trace-policy_gate"
+          rm -rf "$TRACE_DIR"
+          mkdir -p "$TRACE_DIR"
+
+          QUALITY_JSON="$(python3 -c '
+          import json, os
+          print(json.dumps({
+              "lane": os.environ.get("LANE") or None,
+              "evaluated_stage": os.environ.get("EVAL_STAGE") or None,
+              "escalated": os.environ.get("ESCALATED") == "true",
+              "enforce": os.environ.get("ENFORCE") == "true",
+          }))
+          ')"
+
+          args=(
+            "--stage" "policy_gate"
+            "--agent" "github-actions"
+            "--executor" "github-actions"
+            "--status" "$JOB_STATUS"
+            "--decision" "${DECISION:-n/a}"
+            "--quality-json" "$QUALITY_JSON"
+            "--schema" "${GITHUB_WORKSPACE}/.factory-trace/.factory/trace.schema.json"
+            "--out-dir" "$TRACE_DIR"
+          )
+          if [[ -n "$TIER" ]]; then
+            args+=("--risk-tier" "$TIER")
+          fi
+          if [[ -n "$REASON" ]]; then
+            args+=("--reason" "$REASON")
+          fi
+          if [[ "$DECISION" == "human" && -n "$APPROVAL_ENV" ]]; then
+            args+=("--environment" "$APPROVAL_ENV")
+          fi
+          if [[ "$CONSECUTIVE_FAILURES" =~ ^[0-9]+$ ]]; then
+            args+=("--retries" "$CONSECUTIVE_FAILURES")
+          fi
+
+          python3 "${GITHUB_WORKSPACE}/.factory-trace/.factory/scripts/write_trace.py" "${args[@]}"
+
+      - name: Enviar artefato de trace (policy_gate)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: factory-trace-policy_gate
+          path: ${{ runner.temp }}/factory-trace-policy_gate
+          retention-days: 7
+          if-no-files-found: ignore
