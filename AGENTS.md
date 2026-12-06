@@ -104,7 +104,7 @@ Neste projeto, temos três custom agents:
 | **implementer** | Código e testes | Ler, buscar, editar, executar | Mexer em `.github/`, `.factory/`, constitution |
 | **reviewer** | Conferir PR | Ler, buscar, MCP do GitHub (só leitura) | Editar qualquer arquivo |
 
-**No VS Code**: O campo `handoffs` cria um botão para passar do `planner` para o `implementer`.
+**No VS Code**: O campo `handoffs` cria um botão para passar do `planner` para o `implementer` somente no harness **Local** (deprecado, remoção em fev/2027). No harness **Copilot** (padrão), `handoffs` não é aceito (no Copilot CLI não há confirmação na documentação). A troca é manual no dropdown ou via subagent.
 
 **No Copilot cloud agent** (futuro, não usado no lab atual): `handoffs` é ignorado. A passagem seria por artefatos: o PR de plano entra na main e a issue de implementação é atribuída ao Copilot.
 
@@ -324,7 +324,9 @@ Resultado: O spec-kit libera todas as ferramentas sem pedir confirmação, e os 
 - **`docs/etapas/*.md`**: Lição de cada etapa, com conceitos, passo a passo, checkpoint e armadilhas de prova
 - **`.specify/templates/*.md`**: Modelos de spec, plan, tasks e checklist
 - **`.github/prompts/*.prompt.md`**: Prompts do spec-kit (funcionam no Copilot Free)
-- **`.github/agents/*.agent.md`**: Definição dos custom agents (planner, implementer, reviewer)
+- **`.github/copilot-instructions.md`** e **`.github/instructions/tests.instructions.md`**: Regras do repositório e de testes para o GitHub Copilot
+- **`.github/agents/*.agent.md`**: Definição dos custom agents (`planner`, `implementer`, `reviewer` e `speckit.*`)
+- **`.factory/executor.yml`**: Configuração do executor ativo (`local`)
 - **Design da fábrica**: Documento completo (link no README)
 
 ---

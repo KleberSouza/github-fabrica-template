@@ -65,16 +65,18 @@ A fábrica é implementada **incrementalmente**, etapa por etapa. Cada etapa ter
 
 ### Etapas do template (t0.1 a t0.8)
 
-| Tag | O que entrega | Como validar |
-|-----|---------------|--------------|
-| **`t0.1-esqueleto`** | README, AGENTS.md, `specify init` com `--commands` | Os prompts do spec-kit aparecem no Copilot Free; skills não são exigidas |
-| **`t0.2-contratos`** | Issue form, PR template, constitution base | Abrir uma issue de teste |
-| **`t0.3-agentes`** | 3 custom agents (planner, implementer, reviewer), instruções, `executor.yml` = local | O reviewer não consegue editar; handoff planner → implementer funciona no VS Code |
-| **`t0.4-guardrails`** | Hooks, CODEOWNERS, ruleset JSON (0 aprovações), environments | Provocar um `deny` do guard no Copilot CLI; um job de teste pausa no environment e você consegue aprovar |
-| **`t0.5-ci`** | `reusable-ci.yml` + caller de exemplo com `@v1` + `docs/pin-sha.md` | Check verde chamado de outro repo público via `@v1` |
-| **`t0.6-politica`** | Política em Python, via rápida e `reusable-policy-gate.yml` | Cenários A, B e C com PRs falsos; B e C esperam no `factory-approval` |
-| **`t0.7-deploy`** | `reusable-deploy.yml`: build + GitHub Release no `production-sim` | O Release só nasce depois do Approve and deploy |
-| **`t0.8-traces`** | Scripts Python, artifact, comentário no PR e publicação na branch `factory-data` | As 4 perguntas respondidas num PR; o trace permanece na branch depois |
+| Tag | Status | O que entrega | Como validar |
+|-----|--------|---------------|--------------|
+| **`t0.1-esqueleto`** | ✅ Entregue | README, AGENTS.md, `specify init` com `--commands` | Os prompts do spec-kit aparecem no Copilot Free; skills não são exigidas |
+| **`t0.2-contratos`** | ✅ Entregue | Issue form, PR template, constitution base | Abrir uma issue de teste |
+| **`t0.3-agentes`** | ✅ Entregue | 3 custom agents (planner, implementer, reviewer), instruções, `executor.yml` = local | O reviewer não consegue editar; 3 agentes no dropdown do VS Code; handoff planner → implementer só funciona no harness Local (deprecado; no harness Copilot a troca é manual) |
+| **`t0.4-guardrails`** | ⬜ Pendente | Hooks, CODEOWNERS, ruleset JSON (0 aprovações), environments | Provocar um `deny` do guard no Copilot CLI; um job de teste pausa no environment e você consegue aprovar |
+| **`t0.5-ci`** | ⬜ Pendente | `reusable-ci.yml` + caller de exemplo com `@v1` + `docs/pin-sha.md` | Check verde chamado de outro repo público via `@v1` |
+| **`t0.6-politica`** | ⬜ Pendente | Política em Python, via rápida e `reusable-policy-gate.yml` | Cenários A, B e C com PRs falsos; B e C esperam no `factory-approval` |
+| **`t0.7-deploy`** | ⬜ Pendente | `reusable-deploy.yml`: build + GitHub Release no `production-sim` | O Release só nasce depois do Approve and deploy |
+| **`t0.8-traces`** | ⬜ Pendente | Scripts Python, artifact, comentário no PR e publicação na branch `factory-data` | As 4 perguntas respondidas num PR; o trace permanece na branch depois |
+
+> **Aviso verificado em 5 dez 2026**: o harness **Copilot** (padrão no VS Code desde a versão 1.143) **não carrega** `.github/prompts/*.prompt.md`, e `handoffs` só funcionam no harness **Local**, deprecado e com remoção prevista para fevereiro de 2027. Os agentes (`*.agent.md`) e as instruções continuam valendo. A migração dos prompts do spec-kit para Agent Skills fica como pendência da fábrica. Detalhes em [`docs/etapas/t0.3-agentes.md`](docs/etapas/t0.3-agentes.md).
 
 ### Etapas do app (a1 a a7)
 
@@ -103,7 +105,7 @@ Depois que o template está pronto, você cria o app `conta-bar` e o faz passar 
 | Ferramenta | Para quê | Incluído no Copilot Free? |
 |------------|----------|---------------------------|
 | **GitHub Copilot** | Agent mode, CLI, prompts do spec-kit | ✅ Sim (2.000 completions/mês) |
-| **VS Code** + extensão GitHub Copilot | Agent mode e handoffs entre agentes | ✅ Sim |
+| **VS Code** + extensão GitHub Copilot | Agent mode e custom agents (handoffs só no harness Local, deprecado) | ✅ Sim |
 | **Copilot CLI** | `specify workflow run` e hooks com garantia oficial | ✅ Sim |
 | **Python 3.11+** e **uv** | spec-kit e scripts da fábrica (política e traces) | ➖ Precisa instalar |
 | **Node.js** (versão LTS) | Next.js e NestJS (para o app `conta-bar`) | ➖ Precisa instalar |
@@ -298,41 +300,50 @@ Os **traces** (rastros estruturados em JSON) são gravados por scripts Python e 
 
 ---
 
-## 📂 Estrutura de arquivos (após t0.2)
+## 📂 Estrutura de arquivos (após t0.3)
 
 ```
 github-fabrica-template/
 ├── README.md                          # você está aqui
 ├── AGENTS.md                          # regras gerais para qualquer agente
+├── .factory/
+│   └── executor.yml                   # quem executa as etapas (local)
 ├── .specify/                          # gerado por specify init
 │   ├── memory/constitution.md         # constitution com os 10 princípios da fábrica
 │   ├── templates/                     # modelos de spec, plan, tasks e checklist
 │   └── scripts/                       # scripts auxiliares do spec-kit
 ├── .github/
+│   ├── copilot-instructions.md        # instruções repo-wide para o Copilot
+│   ├── instructions/
+│   │   └── tests.instructions.md      # instruções path-specific (applyTo) para testes
 │   ├── ISSUE_TEMPLATE/
 │   │   ├── task-contract.yml          # formulário obrigatório de Contrato de Tarefa
 │   │   └── config.yml                 # configuração do issue chooser
 │   ├── pull_request_template.md       # template de PR com seções de contrato
-│   ├── agents/                        # agentes do spec-kit (layout de commands)
-│   └── prompts/                       # prompts do spec-kit (funcionam no Copilot Free)
+│   ├── agents/                        # 3 agentes da fábrica + 9 do spec-kit
+│   │   ├── planner.agent.md           # spec, plano e tasks em specs/ (sem execute)
+│   │   ├── implementer.agent.md       # código e testes a partir do plano/spec curta
+│   │   ├── reviewer.agent.md          # revisão somente leitura (sem edit/execute)
+│   │   └── speckit.*.agent.md         # agentes do spec-kit (layout de commands)
+│   └── prompts/                       # prompts do spec-kit (gerados na t0.1)
 └── docs/
     └── etapas/
         ├── t0.1-esqueleto.md          # lição da etapa 1
-        └── t0.2-contratos.md          # lição da etapa 2
+        ├── t0.2-contratos.md          # lição da etapa 2
+        └── t0.3-agentes.md            # lição da etapa 3
 ```
 
 ### O que vem nas etapas seguintes
 
-Nas próximas etapas (t0.3 a t0.8), você vai adicionar:
+Nas próximas etapas (t0.4 a t0.8), você vai adicionar:
 
-- **`.factory/`**: executor, política de autonomia, scripts Python, workflows SDD e rulesets
+- **`.factory/`**: política de autonomia, scripts Python, workflows SDD e rulesets
 - **`.github/workflows/`**: reusable workflows de CI, policy-gate, deploy e traces
 - **`.github/hooks/`**: hook `guard.json` e scripts de auditoria
-- **`.github/ISSUE_TEMPLATE/`**: formulário de contrato de tarefa
-- **`.github/agents/`**: os três custom agents (planner, implementer, reviewer)
+- **`.github/CODEOWNERS`**: documentação de donos dos caminhos críticos
 - **`docs/`**: walkthrough, pin-sha.md, ADRs
 
-**Placeholder para etapas futuras**: Essas pastas e arquivos serão criados nas etapas t0.2 a t0.8. Por enquanto, foque em entender o esqueleto.
+**Placeholder para etapas futuras**: Essas pastas e arquivos serão criados nas etapas t0.4 a t0.8.
 
 ---
 
@@ -340,9 +351,9 @@ Nas próximas etapas (t0.3 a t0.8), você vai adicionar:
 
 1. **Clone este repositório** (ou crie um app a partir dele com **Use this template**)
 2. **Instale os pré-requisitos** (Python, uv, Node.js, Docker, etc.)
-3. **Leia a lição da etapa atual**: [`docs/etapas/t0.1-esqueleto.md`](docs/etapas/t0.1-esqueleto.md)
-4. **Explore os prompts do spec-kit** no VS Code: abra o Command Palette (Cmd+Shift+P / Ctrl+Shift+P) e digite `/speckit`
-5. **Continue para a próxima etapa** (t0.2: contratos)
+3. **Leia a lição da etapa atual**: [`docs/etapas/t0.3-agentes.md`](docs/etapas/t0.3-agentes.md)
+4. **Confira os custom agents no VS Code**: abra `Chat: Open Customizations` → **Agents** e teste `planner`, `implementer` e `reviewer`
+5. **Continue para a próxima etapa** (t0.4: guardrails)
 
 ---
 
@@ -390,4 +401,4 @@ Este projeto é material educacional para estudo do exame GitHub GH-600. Use, co
 ---
 
 **Autor**: Kleber Souza (professor, estudando para o exame GH-600)  
-**Versão**: t0.2-contratos (5 dez 2026)
+**Versão**: t0.3-agentes (5 dez 2026)
