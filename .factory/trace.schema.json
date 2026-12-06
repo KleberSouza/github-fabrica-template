@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/KleberSouza/github-fabrica-template/blob/main/.factory/trace.schema.json",
+  "title": "Factory Trace Record",
+  "description": "Formato estruturado de um registro de trace de etapa da fábrica de agentes (t0.8-traces).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "trace_id",
+    "stage",
+    "agent",
+    "executor",
+    "status",
+    "created_at",
+    "gate"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "Versão do schema do trace (fixada em 1).",
+      "type": "integer",
+      "enum": [1]
+    },
+    "trace_id": {
+      "description": "Identificador de correlação da execução (<repo>#<pr ou run_id>).",
+      "type": "string",
+      "minLength": 1
+    },
+    "stage": {
+      "description": "Etapa da fábrica registrada (ex.: ci, policy_gate, deploy_build, deploy_release, plan_approval).",
+      "type": "string",
+      "minLength": 1
+    },
+    "agent": {
+      "description": "Agente ou ator responsável pela etapa (ex.: planner, implementer, reviewer, github-actions).",
+      "type": "string",
+      "minLength": 1
+    },
+    "executor": {
+      "description": "Onde a etapa executou (ex.: local, github-actions, copilot-cloud).",
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "description": "Resultado final da etapa.",
+      "type": "string",
+      "enum": ["success", "failure", "skipped", "cancelled"]
+    },
+    "repository": {
+      "description": "Repositório no formato owner/repo.",
+      "type": ["string", "null"]
+    },
+    "run_id": {
+      "description": "Identificador do workflow run no GitHub Actions.",
+      "type": ["string", "null"]
+    },
+    "run_attempt": {
+      "description": "Número da tentativa (attempt) do workflow run.",
+      "type": ["integer", "null"],
+      "minimum": 1
+    },
+    "sha": {
+      "description": "SHA completo do commit avaliado.",
+      "type": ["string", "null"]
+    },
+    "event": {
+      "description": "Nome do evento que disparou o workflow (ex.: pull_request, push, workflow_dispatch).",
+      "type": ["string", "null"]
+    },
+    "created_at": {
+      "description": "Data e hora de criação do trace em ISO 8601 com fuso horário.",
+      "type": "string",
+      "format": "date-time",
+      "minLength": 1
+    },
+    "requested_by": {
+      "description": "Usuário que solicitou ou disparou a execução (ex.: GITHUB_ACTOR).",
+      "type": ["string", "null"]
+    },
+    "input": {
+      "description": "Entradas de contrato vinculadas à etapa.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "issue": {
+          "description": "Número da issue do contrato de tarefa.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "spec": {
+          "description": "Referência à especificação (ex.: specs/001-dividir-conta/spec.md@3f2a9c1).",
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "output": {
+      "description": "Saídas produzidas pela etapa.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "description": "Lista de caminhos de arquivos gerados ou alterados pela etapa.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "risk_tier": {
+      "description": "Nível de risco avaliado para a mudança.",
+      "type": ["string", "null"],
+      "enum": ["low", "medium", "high", "critical", null]
+    },
+    "gate": {
+      "description": "Decisão e aprovação do gate associado à etapa.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision"],
+      "properties": {
+        "decision": {
+          "description": "Decisão do gate.",
+          "type": "string",
+          "enum": ["auto", "human", "blocked", "human_required", "n/a"]
+        },
+        "reason": {
+          "description": "Motivo textual da decisão (já sanitizado contra segredos).",
+          "type": ["string", "null"]
+        },
+        "environment": {
+          "description": "Environment do GitHub Actions usado para aprovação humana, quando houver.",
+          "type": ["string", "null"]
+        },
+        "approved_by": {
+          "description": "Login de quem aprovou o deployment no environment.",
+          "type": ["string", "null"]
+        },
+        "approved_at": {
+          "description": "Data e hora da aprovação em ISO 8601 com fuso horário.",
+          "type": ["string", "null"],
+          "format": "date-time"
+        }
+      }
+    },
+    "quality": {
+      "description": "Indicadores de qualidade coletados na etapa (ex.: tests_pass, coverage, analyze_max_found).",
+      "type": ["object", "null"],
+      "additionalProperties": true
+    },
+    "duration_s": {
+      "description": "Duração da etapa em segundos.",
+      "type": ["number", "null"],
+      "minimum": 0
+    },
+    "retries": {
+      "description": "Número de retentativas registradas na etapa.",
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "run_url": {
+      "description": "URL do workflow run no GitHub Actions.",
+      "type": ["string", "null"]
+    }
+  }
+}

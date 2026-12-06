@@ -180,6 +180,15 @@ Regras obrigatórias para todos os agentes neste repositório:
   - NUNCA altere `dry-run: true` para `false` no `.github/workflows/ci.yml` do template nem coloque segredos/tokens no código ou nos workflows.
 - **Segurança no empacotamento**: artefatos coletados por `.github/scripts/release_prep.py` passam por verificação de escape (`..`, caminhos absolutos, symlinks para fora) e integridade `SHA256SUMS`; PRs nunca publicam release.
 
+### 14. Traces e observabilidade (t0.8)
+
+- **Trace é evidência imutável**: os registros de trace gerados em `.factory/scripts/write_trace.py` e publicados por `.factory/scripts/publish_traces.py` / `.github/workflows/reusable-trace.yml` formam a trilha de auditoria da fábrica (As 4 perguntas).
+- **Proibições absolutas para agentes**:
+  - NUNCA edite, apague, reescreva ou adultere arquivos de trace (nem locais em `.factory/local-traces/` nem históricos na branch `factory-data`).
+  - NUNCA faça push, force-push, rebase ou edição manual na branch `factory-data` — ela é gerenciada exclusivamente pelo workflow `reusable-trace.yml` (`github-actions[bot]`).
+  - NUNCA altere `.factory/trace.schema.json`, `.factory/scripts/write_trace.py`, `.factory/scripts/publish_traces.py`, `.github/hooks/audit.json` ou `.github/hooks/scripts/audit.py` sem issue `critical` e autorização humana.
+  - NUNCA inclua tokens, senhas ou segredos em descrições de PR, motivos ou arquivos que possam aparecer em traces ou logs.
+
 ---
 
 ## 🛠️ Comandos úteis
@@ -396,5 +405,5 @@ Este projeto treina os 6 domínios do exame:
 
 ---
 
-**Versão**: t0.7-deploy (5 dez 2026)  
+**Versão**: t0.8-traces (5 dez 2026)  
 **Autor**: Kleber Souza (professor, estudando para o exame GH-600)

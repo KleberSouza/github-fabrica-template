@@ -2,3 +2,7 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Traces locais de auditoria do hook (gerados na máquina do desenvolvedor)
+.factory/local-traces/
+

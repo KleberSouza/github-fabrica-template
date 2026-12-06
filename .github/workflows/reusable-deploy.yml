@@ -137,7 +137,7 @@ jobs:
           set -euo pipefail
           bash -euo pipefail -c "$CMD"
 
-      # Segundo checkout sparse (somente .github/scripts do próprio template) via
+      # Segundo checkout sparse (scripts de deploy e de trace do próprio template) via
       # job.workflow_repository e job.workflow_sha, pois o contexto github aponta para o caller.
       - name: Checkout dos scripts de deploy do template
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -145,7 +145,10 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .factory-deploy
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            .github/scripts
+            .factory/scripts
+            .factory/trace.schema.json
           persist-credentials: false
 
       - name: Preparar versão, checksums, notas e decisão de release
@@ -203,6 +206,79 @@ jobs:
           path: ${{ runner.temp }}/release-bundle
           retention-days: 7
           if-no-files-found: error
+
+      - name: Checkout dos scripts de trace do template (fallback)
+        if: always() && !success()
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .factory-deploy
+          sparse-checkout: |
+            .factory/scripts
+            .factory/trace.schema.json
+          persist-credentials: false
+
+      - name: Emitir trace do deploy (build)
+        if: always()
+        continue-on-error: true
+        env:
+          JOB_STATUS: ${{ job.status }}
+          RELEASE_VERSION: ${{ steps.prep.outputs.version }}
+          RELEASE_ALLOWED: ${{ steps.prep.outputs.release }}
+          RELEASE_REASON: ${{ steps.prep.outputs.release-reason }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          GITHUB_PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          TRACE_DIR="${RUNNER_TEMP}/factory-trace-deploy_build"
+          rm -rf "$TRACE_DIR"
+          mkdir -p "$TRACE_DIR"
+
+          FILES_LIST="${RUNNER_TEMP}/deploy-build-files.txt"
+          : > "$FILES_LIST"
+          if [[ -f "${RUNNER_TEMP}/release-bundle/SHA256SUMS" ]]; then
+            while IFS= read -r line; do
+              [[ -z "$line" ]] && continue
+              printf '%s\n' "${line#*  }" >> "$FILES_LIST"
+            done < "${RUNNER_TEMP}/release-bundle/SHA256SUMS"
+          fi
+
+          QUALITY_JSON="$(python3 -c '
+          import json, os
+          print(json.dumps({
+              "version": os.environ.get("RELEASE_VERSION") or None,
+              "dry_run": os.environ.get("DRY_RUN") == "true",
+              "release_allowed": os.environ.get("RELEASE_ALLOWED") == "true",
+          }))
+          ')"
+
+          args=(
+            "--stage" "deploy_build"
+            "--agent" "github-actions"
+            "--executor" "github-actions"
+            "--status" "$JOB_STATUS"
+            "--decision" "n/a"
+            "--output-file-list" "$FILES_LIST"
+            "--quality-json" "$QUALITY_JSON"
+            "--schema" "${GITHUB_WORKSPACE}/.factory-deploy/.factory/trace.schema.json"
+            "--out-dir" "$TRACE_DIR"
+          )
+          if [[ -n "$RELEASE_REASON" ]]; then
+            args+=("--reason" "$RELEASE_REASON")
+          fi
+          python3 "${GITHUB_WORKSPACE}/.factory-deploy/.factory/scripts/write_trace.py" "${args[@]}"
+
+      - name: Enviar artefato de trace (deploy_build)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: factory-trace-deploy_build
+          path: ${{ runner.temp }}/factory-trace-deploy_build
+          retention-days: 7
+          if-no-files-found: ignore
 
   # Este job só executa quando `should_release` retornou `true` (dry-run=false em push/dispatch
   # na branch padrão ou em tag `v*`). Em dry-run ou PR ele é PULADO (`skipped`), garantindo que
@@ -313,3 +389,61 @@ jobs:
             echo "- **Aviso**: deploy simulado — nenhum site publicado."
             echo ""
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout dos scripts de trace do template
+        if: always()
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .factory-trace
+          sparse-checkout: |
+            .factory/scripts
+            .factory/trace.schema.json
+          persist-credentials: false
+
+      - name: Emitir trace do deploy (release)
+        if: always()
+        continue-on-error: true
+        env:
+          JOB_STATUS: ${{ job.status }}
+          TARGET_ENV: ${{ inputs.environment }}
+          VERSION: ${{ needs.build.outputs.version }}
+          RELEASE_URL: ${{ steps.publish.outputs.release-url }}
+          GITHUB_PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          TRACE_DIR="${RUNNER_TEMP}/factory-trace-deploy_release"
+          rm -rf "$TRACE_DIR"
+          mkdir -p "$TRACE_DIR"
+
+          QUALITY_JSON="$(python3 -c '
+          import json, os
+          print(json.dumps({
+              "version": os.environ.get("VERSION") or None,
+              "release_url": os.environ.get("RELEASE_URL") or None,
+          }))
+          ')"
+
+          python3 "${GITHUB_WORKSPACE}/.factory-trace/.factory/scripts/write_trace.py" \
+            --stage deploy_release \
+            --agent github-actions \
+            --executor github-actions \
+            --status "$JOB_STATUS" \
+            --decision human \
+            --environment "$TARGET_ENV" \
+            --reason "Deploy simulado no environment '${TARGET_ENV}' (versão '${VERSION}')." \
+            --quality-json "$QUALITY_JSON" \
+            --schema "${GITHUB_WORKSPACE}/.factory-trace/.factory/trace.schema.json" \
+            --out-dir "$TRACE_DIR"
+
+      - name: Enviar artefato de trace (deploy_release)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: factory-trace-deploy_release
+          path: ${{ runner.temp }}/factory-trace-deploy_release
+          retention-days: 7
+          if-no-files-found: ignore

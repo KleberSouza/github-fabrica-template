@@ -147,7 +147,7 @@ jobs:
           set -euo pipefail
           bash -euo pipefail -c "$CMD"
 
-      # Segundo checkout (somente .github/scripts do próprio template) via job.workflow_repository/sha,
+      # Segundo checkout (scripts de CI e de trace do próprio template) via job.workflow_repository/sha,
       # pois o contexto github dentro do reusable aponta para o repositório chamador.
       - name: Checkout dos scripts de CI do template
         if: inputs.coverage-file != ''
@@ -156,7 +156,10 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .factory-ci
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            .github/scripts
+            .factory/scripts
+            .factory/trace.schema.json
           persist-credentials: false
 
       - name: Verificar limiares de cobertura
@@ -212,6 +215,65 @@ jobs:
             ${{ inputs.working-directory }}/coverage/
             ${{ inputs.working-directory }}/junit.xml
             ${{ inputs.working-directory }}/test-results/
+
+      # Garante os scripts de trace mesmo quando `coverage-file` está vazio ou o teste falhou antes.
+      - name: Checkout dos scripts de trace do template (fallback)
+        if: always() && (inputs.coverage-file == '' || !success())
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .factory-ci
+          sparse-checkout: |
+            .factory/scripts
+            .factory/trace.schema.json
+          persist-credentials: false
+
+      - name: Emitir trace do CI
+        if: always()
+        continue-on-error: true
+        env:
+          JOB_STATUS: ${{ job.status }}
+          COVERAGE_VAL: ${{ steps.coverage.outputs.coverage }}
+          CORE_COVERAGE_VAL: ${{ steps.coverage.outputs.core-coverage }}
+          GITHUB_PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          TRACE_DIR="${RUNNER_TEMP}/factory-trace-ci"
+          rm -rf "$TRACE_DIR"
+          mkdir -p "$TRACE_DIR"
+          QUALITY_JSON="$(python3 -c '
+          import json, os
+          q = {"tests_pass": os.environ.get("JOB_STATUS") == "success"}
+          for env_key, out_key in (("COVERAGE_VAL", "coverage"), ("CORE_COVERAGE_VAL", "core_coverage")):
+              raw = (os.environ.get(env_key) or "").strip()
+              if raw and raw != "n/a":
+                  try:
+                      q[out_key] = float(raw)
+                  except ValueError:
+                      q[out_key] = raw
+          print(json.dumps(q))
+          ')"
+          python3 "${GITHUB_WORKSPACE}/.factory-ci/.factory/scripts/write_trace.py" \
+            --stage ci \
+            --agent github-actions \
+            --executor github-actions \
+            --status "$JOB_STATUS" \
+            --decision n/a \
+            --quality-json "$QUALITY_JSON" \
+            --schema "${GITHUB_WORKSPACE}/.factory-ci/.factory/trace.schema.json" \
+            --out-dir "$TRACE_DIR"
+
+      - name: Enviar artefato de trace (ci)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: factory-trace-ci
+          path: ${{ runner.temp }}/factory-trace-ci
+          retention-days: 7
+          if-no-files-found: ignore
 
   contract:
     name: contract

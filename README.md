@@ -75,7 +75,7 @@ A fábrica é implementada **incrementalmente**, etapa por etapa. Cada etapa ter
 | **`t0.5-ci`** | 🟡 Em PR | `reusable-ci.yml`, `check_coverage.py` (90%/70%), `ci.yml` + `actionlint`, `dependabot.yml`, `docs/exemplos/ci-consumidor.yml`, `docs/pin-sha.md` e ruleset/setup com `ci / test` | `uvx --with pytest --with coverage coverage run --branch -m pytest tests -q && coverage json -o coverage.json`; `actionlint`; check `ci / test` verde no PR e chamada cross-repo via `@v1` |
 | **`t0.6-politica`** | 🟡 Em PR | Política `.factory/autonomy-policy.yml`, avaliador `.factory/scripts/policy.py`, via rápida, `reusable-policy-gate.yml` (*report-only* no template) e `docs/exemplos/policy-gate-consumidor.yml` | `uvx --with pytest --with coverage --with pyyaml==6.0.4 coverage run --branch -m pytest tests -q`; `actionlint`; cenários A, B e C locais e no Job Summary do PR |
 | **`t0.7-deploy`** | 🟡 Em PR | `reusable-deploy.yml`, `release_prep.py` (SemVer, `SHA256SUMS`, notas), `deploy-dry-run` no template e `docs/exemplos/deploy-consumidor.yml` | `pytest tests/ci/test_release_prep.py`, `actionlint`, `deploy-dry-run / build` verde e `deploy-dry-run / release` pulado no PR; nos apps, Release só nasce após Approve and deploy no `production-sim` |
-| **`t0.8-traces`** | ⬜ Pendente | Scripts Python, artifact, comentário no PR e publicação na branch `factory-data` | As 4 perguntas respondidas num PR; o trace permanece na branch depois |
+| **`t0.8-traces`** | 🟡 Em PR *(base concluída)* | `trace.schema.json`, `write_trace.py`, `publish_traces.py`, hook de auditoria local (`audit.json`/`audit.py`), emissão nos reusables, `reusable-trace.yml` (summary, comentário sticky e `factory-data`) e `docs/exemplos/factory-consumidor.yml` | `pytest tests/factory tests/hooks -q`, `actionlint`, Job Summary de `traces / collect` respondendo às 4 perguntas; nos apps, comentário sticky no PR e trace preservado na branch `factory-data` |
 
 > **Aviso verificado em 5 dez 2026 (pendência resolvida na `t0.3.1-skills`)**: a migração dos antigos prompt files do spec-kit foi **resolvida** na etapa corretiva [`t0.3.1-skills`](docs/etapas/t0.3.1-skills.md) — os 9 comandos agora são **Agent Skills** em `.github/skills/speckit-*/SKILL.md`, compatíveis com o harness **Copilot** (padrão no VS Code desde a versão 1.143) e com o Copilot CLI. O aviso sobre **`handoffs` continua válido**: eles só funcionam no harness **Local**, deprecado e com remoção prevista para fevereiro de 2027 (no harness Copilot e no CLI a troca de agente é manual). Detalhes em [`docs/etapas/t0.3-agentes.md`](docs/etapas/t0.3-agentes.md) e [`docs/etapas/t0.3.1-skills.md`](docs/etapas/t0.3.1-skills.md).
 
@@ -307,18 +307,38 @@ Detalhes completos em [`docs/etapas/t0.4-guardrails.md`](docs/etapas/t0.4-guardr
 
 ---
 
-## 📂 Estrutura de arquivos (após t0.7)
+## ✅ Fechamento da base — checklist do Kleber
+
+Com a etapa `t0.8-traces`, todas as peças da base do template (`t0.1` a `t0.8`) estão implementadas. Passos manuais para fechar a `v1` na `main`:
+
+1. **Mergear os PRs empilhados em ordem (`#1` → `#9`)**: faça merge de cada PR somente depois que o anterior entrar na `main`. Após cada merge, confira se o próximo PR mudou automaticamente a base (*retarget*) para `main` (o GitHub retargeta automaticamente quando a branch base é apagada no merge; caso contrário, clique em **Edit** no topo do PR e altere a branch base para `main`).
+2. **Criar e publicar a tag `v1` na `main`**:
+   ```bash
+   git checkout main && git pull
+   git tag -a v1 -m "base da fábrica" && git push origin v1
+   ```
+3. **Opcional — aplicar ruleset e environments no GitHub**: valide primeiro com `python3 scripts/setup-github.py --dry-run` e, quando estiver pronto, aplique com `python3 scripts/setup-github.py --apply` (configura o ruleset da `main` e os environments `factory-approval` e `production-sim`).
+4. **Manter o repositório público**: segundo a documentação oficial do GitHub, *required reviewers* de environments funcionam apenas em repositórios **públicos** nos planos Free, Pro e Team.
+5. **Opcional — ligar `comment` e/ou `publish` no próprio template**: no `.github/workflows/ci.yml` do template, o job `traces` vem com `comment: false` e `publish: false`; troque para `true` se desejar ativar o comentário sticky e a branch `factory-data` aqui também (nos apps consumidores, [`docs/exemplos/factory-consumidor.yml`](docs/exemplos/factory-consumidor.yml) já traz ambos ligados).
+
+---
+
+## 📂 Estrutura de arquivos (após t0.8 — base concluída)
 
 ```
 github-fabrica-template/
 ├── README.md                          # você está aqui
 ├── AGENTS.md                          # regras gerais para qualquer agente
-├── .coveragerc                        # escopo do coverage.py (scripts + policy; exclui tests/)
+├── .coveragerc                        # escopo do coverage.py (scripts + policy + traces; exclui tests/)
+├── .gitignore                         # ignora artefatos Python e .factory/local-traces/
 ├── .factory/
 │   ├── autonomy-policy.yml            # política de autonomia versionada (policy-as-code)
 │   ├── executor.yml                   # quem executa as etapas (local)
+│   ├── trace.schema.json              # JSON Schema (draft 2020-12) do registro de trace
 │   └── scripts/
-│       └── policy.py                  # avaliador determinístico da política (fail-closed)
+│       ├── policy.py                  # avaliador determinístico da política (fail-closed)
+│       ├── write_trace.py             # gera, redige segredos e valida traces por etapa
+│       └── publish_traces.py          # merge, approvals API, 4 perguntas, Markdown e stage-publish
 ├── .specify/                          # gerado por specify init
 │   ├── memory/constitution.md         # constitution com os 10 princípios da fábrica
 │   ├── templates/                     # modelos de spec, plan, tasks e checklist
@@ -330,16 +350,19 @@ github-fabrica-template/
 │   ├── dependabot.yml                 # atualização semanal agrupada das GitHub Actions
 │   ├── hooks/
 │   │   ├── guard.json                 # hook preToolUse (Copilot CLI e cloud agent)
+│   │   ├── audit.json                 # hook sessionStart/postToolUse/postToolUseFailure (auditoria local)
 │   │   └── scripts/
-│   │       └── guard.py               # bloqueia caminhos críticos e shell perigoso
+│   │       ├── guard.py               # bloqueia caminhos críticos e shell perigoso (fail-closed)
+│   │       └── audit.py               # grava JSONL em .factory/local-traces/ (fail-open, exit 0)
 │   ├── scripts/
 │   │   ├── check_coverage.py          # gate de cobertura de linhas (Istanbul + coverage.py)
 │   │   └── release_prep.py            # prepara versão SemVer, checksums SHA-256 e notas de release
 │   ├── workflows/
-│   │   ├── reusable-ci.yml            # workflow reutilizável genérico de CI (workflow_call)
-│   │   ├── reusable-policy-gate.yml   # workflow reutilizável do policy-gate (workflow_call)
-│   │   ├── reusable-deploy.yml        # workflow reutilizável de deploy simulado (production-sim)
-│   │   └── ci.yml                     # caller do template (ci / test, policy-gate, deploy-dry-run, lint)
+│   │   ├── reusable-ci.yml            # workflow reutilizável genérico de CI (+ trace ci)
+│   │   ├── reusable-policy-gate.yml   # workflow reutilizável do policy-gate (+ trace policy_gate)
+│   │   ├── reusable-deploy.yml        # workflow reutilizável de deploy simulado (+ trace deploy_*)
+│   │   ├── reusable-trace.yml         # workflow reutilizável de observabilidade (summary, PR e factory-data)
+│   │   └── ci.yml                     # caller do template (ci, policy-gate, deploy-dry-run, traces, lint)
 │   ├── rulesets/
 │   │   └── main-protection.json       # ruleset da branch main (0 aprovações + ci / test)
 │   ├── instructions/
@@ -369,17 +392,21 @@ github-fabrica-template/
 │   │   ├── test_check_coverage.py     # testes unitários do gate de cobertura
 │   │   └── test_release_prep.py       # testes unitários do preparador de release
 │   ├── factory/
-│   │   └── test_policy.py             # testes unitários do avaliador de política
+│   │   ├── test_policy.py             # testes unitários do avaliador de política
+│   │   ├── test_write_trace.py        # testes unitários de schema, redact e write_trace.py
+│   │   └── test_publish_traces.py     # testes unitários de merge, approvals, sticky e stage-publish
 │   ├── hooks/
-│   │   └── test_guard.py              # testes unitários do hook guard
+│   │   ├── test_guard.py              # testes unitários do hook guard
+│   │   └── test_audit.py              # testes unitários do hook de auditoria local
 │   └── scripts/
 │       └── test_setup_github.py       # testes unitários do setup-github.py
 └── docs/
     ├── pin-sha.md                     # guia de pinning por SHA completo vs. @v1
     ├── exemplos/
-    │   ├── ci-consumidor.yml          # exemplo de caller de CI para apps consumidores
+    │   ├── ci-consumidor.yml          # exemplo de caller só de CI
     │   ├── policy-gate-consumidor.yml # exemplo de caller CI + policy-gate (enforce: true)
-    │   └── deploy-consumidor.yml      # exemplo de caller CI + deploy simulado (dry-run: false)
+    │   ├── deploy-consumidor.yml      # exemplo de caller CI + deploy simulado (dry-run: false)
+    │   └── factory-consumidor.yml     # caller completo: CI + policy-gate + deploy + traces
     └── etapas/
         ├── t0.1-esqueleto.md          # lição da etapa 1
         ├── t0.2-contratos.md          # lição da etapa 2
@@ -388,28 +415,22 @@ github-fabrica-template/
         ├── t0.4-guardrails.md         # lição da etapa 4 (guardrails)
         ├── t0.5-ci.md                 # lição da etapa 5 (CI reutilizável e cobertura)
         ├── t0.6-politica.md           # lição da etapa 6 (política de autonomia e policy-gate)
-        └── t0.7-deploy.md             # lição da etapa 7 (deploy simulado e GitHub Release)
+        ├── t0.7-deploy.md             # lição da etapa 7 (deploy simulado e GitHub Release)
+        └── t0.8-traces.md             # lição da etapa 8 (observabilidade, traces e factory-data)
 ```
 
-### O que vem nas etapas seguintes
+### Próxima fase: o app de exemplo (`a1` a `a7`)
 
-Na próxima etapa (`t0.8-traces`), você vai adicionar:
-
-- **`.factory/`**: schema e scripts de traces (`write_trace.py`, `publish_traces.py`) e workflow SDD
-- **`.github/workflows/`**: reusable workflow de traces (`reusable-trace.yml`) com publicação na branch `factory-data`
-- **`docs/`**: walkthrough, ADRs e lição da etapa `t0.8-traces`
-
-**Placeholder para etapas futuras**: Essas pastas e arquivos serão criados na etapa `t0.8-traces`.
+Com a base do template concluída (`t0.1` a `t0.8`), a próxima fase é criar o repositório `github-fabrica-template-conta-bar` a partir deste template, copiar [`docs/exemplos/factory-consumidor.yml`](docs/exemplos/factory-consumidor.yml) para `.github/workflows/factory.yml` e percorrer as etapas `a1-constitution` até `a7-release`. O painel agregado (`factory-dashboard.yml`) fica como evolução futura alimentada pela branch `factory-data`.
 
 ---
 
 ## 🚀 Próximos passos
 
-1. **Clone este repositório** (ou crie um app a partir dele com **Use this template**)
-2. **Instale os pré-requisitos** (Python, uv, Node.js, Docker, etc.)
-3. **Leia a lição da etapa atual**: [`docs/etapas/t0.7-deploy.md`](docs/etapas/t0.7-deploy.md)
-4. **Valide os testes, a cobertura e os workflows**: rode `uvx --with pytest --with coverage --with pyyaml==6.0.4 coverage run --branch -m pytest tests -q`, confira `check_coverage.py` com `--core-path .github/hooks/scripts,.factory/scripts` e valide com `actionlint`
-5. **Continue para a próxima etapa** (`t0.8-traces`: traces em JSON, comentário no PR e publicação na branch `factory-data`)
+1. **Leia a lição final da base**: [`docs/etapas/t0.8-traces.md`](docs/etapas/t0.8-traces.md)
+2. **Valide os testes, a cobertura e os workflows**: rode `uvx --with pytest --with coverage --with pyyaml==6.0.4 coverage run --branch -m pytest tests -q`, confira `check_coverage.py` com `--core-path .github/hooks/scripts,.factory/scripts` e valide com `actionlint`
+3. **Siga o checklist de fechamento da base acima** (merge dos PRs `#1` → `#9`, tag `v1` na `main` e setup opcional)
+4. **Crie o app `github-fabrica-template-conta-bar`** via **Use this template** e inicie a etapa `a1-constitution`
 
 ---
 
@@ -460,4 +481,4 @@ Este projeto é material educacional para estudo do exame GitHub GH-600. Use, co
 ---
 
 **Autor**: Kleber Souza (professor, estudando para o exame GH-600)  
-**Versão**: t0.7-deploy (5 dez 2026)
+**Versão**: t0.8-traces (5 dez 2026)

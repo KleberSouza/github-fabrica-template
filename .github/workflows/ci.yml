@@ -1,19 +1,22 @@
-# Workflow de CI, policy-gate e deploy dry-run do repositório template (t0.5 + t0.6 + t0.7).
+# Workflow de CI, policy-gate, deploy dry-run e traces do repositório template (t0.5 a t0.8).
 #
 # 1. O job `ci` chama o reusable workflow local (`./.github/workflows/reusable-ci.yml`)
-#    para testar as ferramentas Python do template (hooks, scripts de CI/deploy, política e
-#    setup-github) com cobertura medida pelo `.coveragerc` (90% em .github/hooks/scripts e
-#    .factory/scripts, 70% no resto). O required status check no ruleset é `ci / test`.
+#    para testar as ferramentas Python do template (hooks, scripts de CI/deploy, política,
+#    traces e setup-github) com cobertura medida pelo `.coveragerc` (90% em .github/hooks/scripts
+#    e .factory/scripts, 70% no resto). O required status check no ruleset é `ci / test`.
 # 2. O job `policy-gate` chama `./.github/workflows/reusable-policy-gate.yml` em modo
 #    report-only (`enforce: false`) no próprio template, para validar o avaliador sem criar
 #    nem exigir environment ao vivo aqui. Nos apps consumidores (ex.: conta-bar), use
-#    `enforce: true` — veja `docs/exemplos/policy-gate-consumidor.yml`.
+#    `enforce: true` — veja `docs/exemplos/factory-consumidor.yml`.
 # 3. O job `deploy-dry-run` chama `./.github/workflows/reusable-deploy.yml` com `dry-run: true`,
 #    empacotando o template em um tarball para validar o pipeline de build/checksums/notas sem
 #    publicar Release nem acionar o environment `production-sim`. Nos apps consumidores,
-#    `dry-run: false` roda apenas em push na `main`/tag, depois do CI e do policy-gate — veja
-#    `docs/exemplos/deploy-consumidor.yml`.
-# 4. O job `workflows-lint` valida todos os arquivos YAML em `.github/workflows/` com actionlint.
+#    `dry-run: false` roda apenas em push na `main`, depois do CI e do policy-gate — veja
+#    `docs/exemplos/factory-consumidor.yml`.
+# 4. O job `traces` chama `./.github/workflows/reusable-trace.yml` com `comment: false` e
+#    `publish: false` no template (gera Job Summary e artefato `factory-traces` sem comentar
+#    em PRs nem criar a branch `factory-data` ao vivo). Nos apps consumidores, ligue ambos.
+# 5. O job `workflows-lint` valida todos os arquivos YAML em `.github/workflows/` com actionlint.
 #
 # Exemplo de como um repositório consumidor (ex.: conta-bar) chama o mesmo reusable:
 #   jobs:
@@ -36,6 +39,9 @@ name: CI
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited, labeled]
+  # `branches: [main]` já ignora a branch `factory-data` (o GitHub Actions não permite
+  # combinar `branches` e `branches-ignore` no mesmo gatilho `push`). Em apps que rodam
+  # em todas as branches, use `branches-ignore: [factory-data]` (ver factory-consumidor.yml).
   push:
     branches:
       - main
@@ -97,6 +103,29 @@ jobs:
       artifacts-dir: 'dist'
       artifact-patterns: 'fabrica-template.tar.gz'
       dry-run: true
+
+  # Consolidação de traces do run (`reusable-trace.yml`).
+  # No template deixamos `comment: false` e `publish: false` para NÃO comentar em PRs nem
+  # criar a branch `factory-data` ao vivo antes da decisão do mantenedor.
+  # Como ligar: mude `comment: true` e/ou `publish: true` abaixo (ou use o caller completo
+  # dos apps consumidores em `docs/exemplos/factory-consumidor.yml`).
+  # Nota de permissões: o GitHub Actions valida permissões de reusable estaticamente, exigindo
+  # que o caller conceda todas as permissões declaradas pelos jobs internos (`contents: write`,
+  # `pull-requests: write`, `actions: read`), mesmo quando `comment`/`publish` estão `false`
+  # (lá dentro, `collect` fica só com `contents: read` + `actions: read`).
+  traces:
+    needs: [ci, policy-gate, deploy-dry-run]
+    if: always()
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+    uses: ./.github/workflows/reusable-trace.yml
+    with:
+      comment: false
+      publish: false
+      data-branch: 'factory-data'
+      retention-days: 90
 
   workflows-lint:
     runs-on: ubuntu-latest
