@@ -7,11 +7,12 @@
   "integration_settings": {
     "copilot": {
       "script": "sh",
-      "raw_options": "--commands",
+      "raw_options": "--skills --no-model-invocation",
       "parsed_options": {
-        "commands": true
+        "skills": true,
+        "no_model_invocation": true
       },
-      "invoke_separator": "."
+      "invoke_separator": "-"
     }
   },
   "integration": "copilot",

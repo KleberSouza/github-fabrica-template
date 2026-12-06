@@ -67,16 +67,17 @@ A fábrica é implementada **incrementalmente**, etapa por etapa. Cada etapa ter
 
 | Tag | Status | O que entrega | Como validar |
 |-----|--------|---------------|--------------|
-| **`t0.1-esqueleto`** | ✅ Entregue | README, AGENTS.md, `specify init` com `--commands` | Os prompts do spec-kit aparecem no Copilot Free; skills não são exigidas |
+| **`t0.1-esqueleto`** | ✅ Entregue | README, AGENTS.md, `specify init` com `--skills --no-model-invocation` | 9 skills do spec-kit em `.github/skills/`; `/speckit` no chat do VS Code e `/skills list` no Copilot CLI |
 | **`t0.2-contratos`** | ✅ Entregue | Issue form, PR template, constitution base | Abrir uma issue de teste |
 | **`t0.3-agentes`** | ✅ Entregue | 3 custom agents (planner, implementer, reviewer), instruções, `executor.yml` = local | O reviewer não consegue editar; 3 agentes no dropdown do VS Code; handoff planner → implementer só funciona no harness Local (deprecado; no harness Copilot a troca é manual) |
+| **`t0.3.1-skills`** | ✅ Entregue | Migração do spec-kit de prompt files para Agent Skills (`.github/skills/speckit-*/SKILL.md`, `disable-model-invocation: true`) | `/speckit` aparece no chat do VS Code; `Chat: Open Customizations` → **Skills** lista 9 skills; no CLI `/skills list` |
 | **`t0.4-guardrails`** | ⬜ Pendente | Hooks, CODEOWNERS, ruleset JSON (0 aprovações), environments | Provocar um `deny` do guard no Copilot CLI; um job de teste pausa no environment e você consegue aprovar |
 | **`t0.5-ci`** | ⬜ Pendente | `reusable-ci.yml` + caller de exemplo com `@v1` + `docs/pin-sha.md` | Check verde chamado de outro repo público via `@v1` |
 | **`t0.6-politica`** | ⬜ Pendente | Política em Python, via rápida e `reusable-policy-gate.yml` | Cenários A, B e C com PRs falsos; B e C esperam no `factory-approval` |
 | **`t0.7-deploy`** | ⬜ Pendente | `reusable-deploy.yml`: build + GitHub Release no `production-sim` | O Release só nasce depois do Approve and deploy |
 | **`t0.8-traces`** | ⬜ Pendente | Scripts Python, artifact, comentário no PR e publicação na branch `factory-data` | As 4 perguntas respondidas num PR; o trace permanece na branch depois |
 
-> **Aviso verificado em 5 dez 2026**: o harness **Copilot** (padrão no VS Code desde a versão 1.143) **não carrega** `.github/prompts/*.prompt.md`, e `handoffs` só funcionam no harness **Local**, deprecado e com remoção prevista para fevereiro de 2027. Os agentes (`*.agent.md`) e as instruções continuam valendo. A migração dos prompts do spec-kit para Agent Skills fica como pendência da fábrica. Detalhes em [`docs/etapas/t0.3-agentes.md`](docs/etapas/t0.3-agentes.md).
+> **Aviso verificado em 5 dez 2026 (pendência resolvida na `t0.3.1-skills`)**: a migração dos antigos prompt files do spec-kit foi **resolvida** na etapa corretiva [`t0.3.1-skills`](docs/etapas/t0.3.1-skills.md) — os 9 comandos agora são **Agent Skills** em `.github/skills/speckit-*/SKILL.md`, compatíveis com o harness **Copilot** (padrão no VS Code desde a versão 1.143) e com o Copilot CLI. O aviso sobre **`handoffs` continua válido**: eles só funcionam no harness **Local**, deprecado e com remoção prevista para fevereiro de 2027 (no harness Copilot e no CLI a troca de agente é manual). Detalhes em [`docs/etapas/t0.3-agentes.md`](docs/etapas/t0.3-agentes.md) e [`docs/etapas/t0.3.1-skills.md`](docs/etapas/t0.3.1-skills.md).
 
 ### Etapas do app (a1 a a7)
 
@@ -104,7 +105,7 @@ Depois que o template está pronto, você cria o app `conta-bar` e o faz passar 
 
 | Ferramenta | Para quê | Incluído no Copilot Free? |
 |------------|----------|---------------------------|
-| **GitHub Copilot** | Agent mode, CLI, prompts do spec-kit | ✅ Sim (2.000 completions/mês) |
+| **GitHub Copilot** | Agent mode, CLI, skills do spec-kit | ✅ Sim (ressalva: skills em IDEs podem não estar no Free; CLI incluído em todos os planos) |
 | **VS Code** + extensão GitHub Copilot | Agent mode e custom agents (handoffs só no harness Local, deprecado) | ✅ Sim |
 | **Copilot CLI** | `specify workflow run` e hooks com garantia oficial | ✅ Sim |
 | **Python 3.11+** e **uv** | spec-kit e scripts da fábrica (política e traces) | ➖ Precisa instalar |
@@ -141,24 +142,22 @@ brew install jq  # macOS
 sudo apt install jq  # Linux
 ```
 
-### Sobre o Copilot Free
+### Sobre o Copilot Free e planos educacionais
 
 O **Copilot Free** inclui:
 - ✅ **Agent mode** no editor (planeje, edite arquivos, rode comandos)
-- ✅ **Copilot CLI** (onde os hooks têm garantia oficial de disparar)
+- ✅ **Copilot CLI** e **Copilot app** (*"All plans include Copilot CLI and the Copilot app"*) — no CLI, os hooks têm garantia oficial de disparar e as docs consultadas não registram restrição de plano para skills (não confirmado em conta Free)
 - ✅ **MCP** (Model Context Protocol, para ligar ferramentas e dados externos)
-- ✅ **Instruções personalizadas** (`copilot-instructions.md`, `*.instructions.md`)
-- ✅ **Prompt files** (`.prompt.md`, usados neste laboratório)
-- ✅ Limite: 2.000 completions por mês, seleção automática de modelo, cota de créditos de IA
+- ✅ **Instruções personalizadas** (`copilot-instructions.md`, `*.instructions.md`) e **custom agents** (`.github/agents/*.agent.md`)
 
-O **Copilot Free NÃO inclui**:
-- ❌ **Copilot in the cloud** (cloud agent, que exige plano pago ou Pro via Education)
-- ❌ **Chat skills no IDE** (por isso usamos o layout de `--commands`, não de skills)
-- ❌ Resumos de PR, escolha manual de modelo
+**Ressalva importante sobre Agent Skills no VS Code**:
+- ❌ Pela página de planos do GitHub, *"Copilot Chat skills in IDEs"* **não está disponível no Copilot Free** (a doc marca só o Free como sem esse recurso; Student, Pro, Pro+ e Max aparecem sem essa restrição).
+- ⚠️ A matriz de recursos lista *"Agent skills"* (✓ no VS Code e Visual Studio, P (preview) no JetBrains) sem distinguir planos. Presumimos que seja o mesmo recurso, mas a documentação não afirma isso literalmente e **não foi testado numa conta Free**. Por isso, no VS Code com Copilot Free os skills em `.github/skills/` podem não carregar; nesse caso, o **Copilot CLI** (incluído em todos os planos) é a alternativa local documentada.
+- ❌ O Copilot Free também **não inclui** Copilot in the cloud (cloud agent), resumos de PR nem escolha manual de modelo.
 
-**Fonte**: https://docs.github.com/en/copilot/get-started/plans
+**Fontes**: [Plans for GitHub Copilot](https://docs.github.com/en/copilot/get-started/plans) e [Copilot feature matrix](https://docs.github.com/en/copilot/reference/copilot-feature-matrix)
 
-> **Nota sobre o Copilot Pro gratuito para professores**: Professores verificados no GitHub Education podem ter acesso gratuito ao Copilot Pro. A elegibilidade é reavaliada mensalmente e não é automática. Veja https://docs.github.com/en/education/about-github-education/github-education-for-teachers/about-github-education-for-teachers. Este laboratório **não depende** dessa inscrição.
+> **Planos gratuitos para estudantes e professores**: estudantes verificados têm acesso gratuito ao **Copilot Student** (a doc não marca restrição de skills nesse plano), e professores verificados (assim como mantenedores de projetos open source populares) podem ser elegíveis ao **Copilot Pro** gratuito. Veja https://docs.github.com/en/copilot/get-started/plans.
 
 ---
 
@@ -300,7 +299,7 @@ Os **traces** (rastros estruturados em JSON) são gravados por scripts Python e 
 
 ---
 
-## 📂 Estrutura de arquivos (após t0.3)
+## 📂 Estrutura de arquivos (após t0.3.1)
 
 ```
 github-fabrica-template/
@@ -320,17 +319,26 @@ github-fabrica-template/
 │   │   ├── task-contract.yml          # formulário obrigatório de Contrato de Tarefa
 │   │   └── config.yml                 # configuração do issue chooser
 │   ├── pull_request_template.md       # template de PR com seções de contrato
-│   ├── agents/                        # 3 agentes da fábrica + 9 do spec-kit
+│   ├── agents/                        # apenas os 3 custom agents da fábrica
 │   │   ├── planner.agent.md           # spec, plano e tasks em specs/ (sem execute)
 │   │   ├── implementer.agent.md       # código e testes a partir do plano/spec curta
-│   │   ├── reviewer.agent.md          # revisão somente leitura (sem edit/execute)
-│   │   └── speckit.*.agent.md         # agentes do spec-kit (layout de commands)
-│   └── prompts/                       # prompts do spec-kit (gerados na t0.1)
+│   │   └── reviewer.agent.md          # revisão somente leitura (sem edit/execute)
+│   └── skills/                        # 9 Agent Skills do spec-kit (disable-model-invocation: true)
+│       ├── speckit-analyze/SKILL.md
+│       ├── speckit-checklist/SKILL.md
+│       ├── speckit-clarify/SKILL.md
+│       ├── speckit-constitution/SKILL.md
+│       ├── speckit-converge/SKILL.md
+│       ├── speckit-implement/SKILL.md
+│       ├── speckit-plan/SKILL.md
+│       ├── speckit-specify/SKILL.md
+│       └── speckit-tasks/SKILL.md
 └── docs/
     └── etapas/
         ├── t0.1-esqueleto.md          # lição da etapa 1
         ├── t0.2-contratos.md          # lição da etapa 2
-        └── t0.3-agentes.md            # lição da etapa 3
+        ├── t0.3-agentes.md            # lição da etapa 3
+        └── t0.3.1-skills.md           # lição da etapa corretiva 3.1 (Agent Skills)
 ```
 
 ### O que vem nas etapas seguintes
@@ -351,8 +359,8 @@ Nas próximas etapas (t0.4 a t0.8), você vai adicionar:
 
 1. **Clone este repositório** (ou crie um app a partir dele com **Use this template**)
 2. **Instale os pré-requisitos** (Python, uv, Node.js, Docker, etc.)
-3. **Leia a lição da etapa atual**: [`docs/etapas/t0.3-agentes.md`](docs/etapas/t0.3-agentes.md)
-4. **Confira os custom agents no VS Code**: abra `Chat: Open Customizations` → **Agents** e teste `planner`, `implementer` e `reviewer`
+3. **Leia a lição da etapa atual**: [`docs/etapas/t0.3.1-skills.md`](docs/etapas/t0.3.1-skills.md)
+4. **Confira os skills e custom agents**: no VS Code, abra `Chat: Open Customizations` → **Skills** (9 skills `speckit-*`) e **Agents** (`planner`, `implementer`, `reviewer`), ou rode `/skills list` no Copilot CLI
 5. **Continue para a próxima etapa** (t0.4: guardrails)
 
 ---
@@ -384,8 +392,11 @@ Nas próximas etapas (t0.4 a t0.8), você vai adicionar:
 ## 📚 Fontes consultadas
 
 - [github/spec-kit](https://github.com/github/spec-kit) (v1.4.8)
+- [spec-kit: Copilot integration](https://github.github.com/spec-kit/integrations/copilot.html)
 - [spec-kit: Agentic SDD](https://github.github.io/spec-kit/reference/agentic-sdd.html)
 - [Plans for GitHub Copilot](https://docs.github.com/en/copilot/get-started/plans)
+- [About Agent Skills](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills)
+- [Agent Skills specification (agentskills.io)](https://agentskills.io/specification)
 - [Custom agents configuration](https://docs.github.com/en/copilot/reference/custom-agents-configuration)
 - [GitHub Copilot hooks reference](https://docs.github.com/en/copilot/reference/hooks-configuration)
 - [Reuse workflows](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)
@@ -401,4 +412,4 @@ Este projeto é material educacional para estudo do exame GitHub GH-600. Use, co
 ---
 
 **Autor**: Kleber Souza (professor, estudando para o exame GH-600)  
-**Versão**: t0.3-agentes (5 dez 2026)
+**Versão**: t0.3.1-skills (5 dez 2026)
