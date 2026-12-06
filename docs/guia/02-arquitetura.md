@@ -5,6 +5,7 @@
 2. Como os componentes se conectam de ponta a ponta (diagrama completo).
 3. Como funcionam as camadas de defesa (*defense in depth*) e o que cada trava impede.
 4. Todos os *reusable workflows*, seus principais parâmetros (*inputs*) e os nomes exatos dos *checks* no Pull Request.
+5. A árvore completa de arquivos comentada do repositório na base `v1`.
 
 ---
 
@@ -118,6 +119,7 @@ flowchart TD
 - **O que é**: portões de aprovação humana no GitHub Actions ([Deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)):
   - **`factory-approval`**: acionado pelo `policy-gate` sempre que a decisão for `human` (com `enforce: true`). Aceita qualquer branch.
   - **`production-sim`**: acionado pelo deploy simulado (com `dry-run: false`). Configurado ao vivo para aceitar **apenas a branch `main`**.
+- **Por que um environment, e não uma aprovação de PR?** Num repositório de **uma pessoa só**, exigir aprovação de Pull Request trava o próprio dono, porque o GitHub não permite aprovar o PR que você mesmo abriu. Já num **environment**, quem disparou o job pode aprová-lo desde que **Prevent self-reviews** esteja desligado (`prevent_self_review: false`). Por isso o ruleset pede `0` aprovações de PR e o `policy-gate` delega o gate humano ao `factory-approval`.
 - **Onde fica**: configuração remota do GitHub em **Settings → Environments** (provisionada por `scripts/setup-github.py`).
 - **Quem usa**: revisor humano (até 6 revisores; basta 1 aprovar; `prevent_self_review: false` para o dono aprovar o próprio job num repo solo).
 - **Exemplo no `conta-bar`**: um PR alterando `packages/split-core/` pausa no `factory-approval` esperando você clicar em **Review deployments → Approve and deploy**.
@@ -173,10 +175,121 @@ Todos os workflows reutilizáveis ficam diretamente em `.github/workflows/` (o G
 
 ---
 
+## 5. Mapa completo de arquivos
+
+Árvore completa comentada do repositório na base `v1`:
+
+```text
+github-fabrica-template/
+├── README.md                          # porta de entrada curta, status da base v1 e links
+├── AGENTS.md                          # regras gerais para qualquer agente de IA
+├── .coveragerc                        # escopo do coverage.py (scripts + policy + traces; exclui tests/)
+├── .gitignore                         # ignora artefatos Python e .factory/local-traces/
+├── .factory/
+│   ├── autonomy-policy.yml            # política de autonomia versionada (policy-as-code)
+│   ├── executor.yml                   # quem executa as etapas (local)
+│   ├── trace.schema.json              # JSON Schema (draft 2020-12) do registro de trace
+│   └── scripts/
+│       ├── policy.py                  # avaliador determinístico da política (fail-closed)
+│       ├── write_trace.py             # gera, redige segredos e valida traces por etapa
+│       └── publish_traces.py          # merge, approvals API, 4 perguntas, Markdown e stage-publish
+├── .specify/                          # gerado por specify init
+│   ├── memory/constitution.md         # constitution com os 10 princípios da fábrica
+│   ├── templates/                     # modelos de spec, plan, tasks e checklist
+│   ├── workflows/speckit/workflow.yml # workflow base do spec-kit
+│   └── scripts/                       # scripts auxiliares do spec-kit
+├── .github/
+│   ├── actionlint.yaml                # ignora falso positivo de job.workflow_repository/sha
+│   ├── CODEOWNERS                     # donos dos caminhos críticos da fábrica
+│   ├── copilot-instructions.md        # instruções repo-wide para o Copilot
+│   ├── dependabot.yml                 # atualização semanal agrupada das GitHub Actions
+│   ├── hooks/
+│   │   ├── guard.json                 # hook preToolUse (Copilot CLI e cloud agent)
+│   │   ├── audit.json                 # hook sessionStart/postToolUse/postToolUseFailure (auditoria local)
+│   │   └── scripts/
+│   │       ├── guard.py               # bloqueia caminhos críticos e shell perigoso (fail-closed)
+│   │       └── audit.py               # grava JSONL em .factory/local-traces/ (fail-open, exit 0)
+│   ├── scripts/
+│   │   ├── check_coverage.py          # gate de cobertura de linhas (Istanbul + coverage.py)
+│   │   └── release_prep.py            # prepara versão SemVer, checksums SHA-256 e notas de release
+│   ├── workflows/
+│   │   ├── reusable-ci.yml            # workflow reutilizável genérico de CI (+ trace ci)
+│   │   ├── reusable-policy-gate.yml   # workflow reutilizável do policy-gate (+ trace policy_gate)
+│   │   ├── reusable-deploy.yml        # workflow reutilizável de deploy simulado (+ trace deploy_*)
+│   │   ├── reusable-trace.yml         # workflow reutilizável de observabilidade (summary, PR e factory-data)
+│   │   └── ci.yml                     # caller do template (ci, policy-gate, deploy-dry-run, traces, lint)
+│   ├── rulesets/
+│   │   └── main-protection.json       # ruleset da branch main (0 aprovações + ci / test)
+│   ├── instructions/
+│   │   └── tests.instructions.md      # instruções path-specific (applyTo) para testes
+│   ├── ISSUE_TEMPLATE/
+│   │   ├── task-contract.yml          # formulário obrigatório de Contrato de Tarefa
+│   │   └── config.yml                 # configuração do issue chooser
+│   ├── pull_request_template.md       # template de PR com seções de contrato
+│   ├── agents/                        # apenas os 3 custom agents da fábrica
+│   │   ├── planner.agent.md           # spec, plano e tasks em specs/ (sem execute)
+│   │   ├── implementer.agent.md       # código e testes a partir do plano/spec curta
+│   │   └── reviewer.agent.md          # revisão somente leitura (sem edit/execute)
+│   └── skills/                        # 9 Agent Skills do spec-kit (disable-model-invocation: true)
+│       ├── speckit-analyze/SKILL.md
+│       ├── speckit-checklist/SKILL.md
+│       ├── speckit-clarify/SKILL.md
+│       ├── speckit-constitution/SKILL.md
+│       ├── speckit-converge/SKILL.md
+│       ├── speckit-implement/SKILL.md
+│       ├── speckit-plan/SKILL.md
+│       ├── speckit-specify/SKILL.md
+│       └── speckit-tasks/SKILL.md
+├── scripts/
+│   └── setup-github.py                # aplica ruleset (ci / test) e environments via gh api
+├── tests/
+│   ├── ci/
+│   │   ├── test_check_coverage.py     # testes unitários do gate de cobertura
+│   │   └── test_release_prep.py       # testes unitários do preparador de release
+│   ├── factory/
+│   │   ├── test_policy.py             # testes unitários do avaliador de política
+│   │   ├── test_write_trace.py        # testes unitários de schema, redact e write_trace.py
+│   │   └── test_publish_traces.py     # testes unitários de merge, approvals, sticky e stage-publish
+│   ├── hooks/
+│   │   ├── test_guard.py              # testes unitários do hook guard
+│   │   └── test_audit.py              # testes unitários do hook de auditoria local
+│   └── scripts/
+│       └── test_setup_github.py       # testes unitários do setup-github.py
+└── docs/
+    ├── pin-sha.md                     # guia de pinning por SHA completo vs. @v1
+    ├── guia/                          # guia principal da base v1
+    │   ├── README.md                  # índice do guia e fontes oficiais
+    │   ├── 01-visao-geral.md          # visão geral, conta-bar e pré-requisitos
+    │   ├── 02-arquitetura.md          # você está aqui
+    │   ├── 03-fluxos.md               # 5 fluxos de trabalho com diagramas
+    │   ├── 04-como-usar.md            # roteiro prático em 13 passos
+    │   ├── 05-solucao-de-problemas.md # diagnóstico rápido de erros comuns
+    │   ├── 06-mapa-gh600.md           # mapa de domínios D1–D6 do exame GH-600
+    │   └── glossario.md               # glossário com 62 termos técnicos
+    ├── exemplos/
+    │   ├── ci-consumidor.yml          # exemplo de caller só de CI
+    │   ├── policy-gate-consumidor.yml # exemplo de caller CI + policy-gate (enforce: true)
+    │   ├── deploy-consumidor.yml      # exemplo de caller CI + deploy simulado (dry-run: false)
+    │   └── factory-consumidor.yml     # caller completo: CI + policy-gate + deploy + traces
+    └── etapas/
+        ├── README.md                  # índice das etapas t0.1–t0.8 e roteiro do app (a1–a7)
+        ├── t0.1-esqueleto.md          # lição da etapa 1
+        ├── t0.2-contratos.md          # lição da etapa 2
+        ├── t0.3-agentes.md            # lição da etapa 3
+        ├── t0.3.1-skills.md           # lição da etapa corretiva 3.1 (Agent Skills)
+        ├── t0.4-guardrails.md         # lição da etapa 4 (guardrails)
+        ├── t0.5-ci.md                 # lição da etapa 5 (CI reutilizável e cobertura)
+        ├── t0.6-politica.md           # lição da etapa 6 (política de autonomia e policy-gate)
+        ├── t0.7-deploy.md             # lição da etapa 7 (deploy simulado e GitHub Release)
+        └── t0.8-traces.md             # lição da etapa 8 (observabilidade, traces e factory-data)
+```
+
+---
+
 ## Resumo
 
 - A fábrica combina **14 componentes** organizados em contrato, especificação, agentes, guardrails locais, proteção de servidor, automação reutilizável e observabilidade duradoura.
 - As **7 camadas de defesa** evitam que um erro ou comando indevido do agente chegue à `main` ou a um Release sem aprovação.
-- Os 4 *reusable workflows* geram checks previsíveis no formato `<job do caller> / <job do reusable>` (ex.: `ci / test` e `policy-gate / gate`).
+- Os 4 *reusable workflows* geram checks previsíveis no formato `<job do caller> / <job do reusable>` (ex.: `ci / test` e `policy-gate / gate`), e o mapa de arquivos acima serve de referência rápida para localizar cada peça.
 
 **Próximo passo**: veja esses componentes em movimento no capítulo **[03 — Fluxos de trabalho](03-fluxos.md)**.

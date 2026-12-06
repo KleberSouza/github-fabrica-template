@@ -14,7 +14,7 @@ Leia os capítulos na ordem abaixo. Cada capítulo começa com o que você vai a
    Apresenta a ideia central da fábrica usando a analogia de uma fábrica de carros (planta = template, carro = app). Explica o que já está pronto na base `v1`, o que fica para o futuro, para quem este repositório foi feito e quais ferramentas você precisa instalar antes de começar.
 
 2. **[02 — Arquitetura da fábrica](02-arquitetura.md)**  
-   Percorre cada peça do repositório em tópicos numerados — do formulário de issue aos traces de auditoria — dizendo o que é, onde fica, quem usa e um exemplo no `conta-bar`. Traz o diagrama completo dos componentes, a tabela de camadas de defesa (*defense in depth*) e o mapa de todos os *reusable workflows* com seus *inputs* e nomes exatos de *checks*.
+   Percorre cada peça do repositório em tópicos numerados — do formulário de issue aos traces de auditoria — dizendo o que é, onde fica, quem usa e um exemplo no `conta-bar`. Traz o diagrama completo dos componentes, a tabela de camadas de defesa (*defense in depth*), o mapa dos *reusable workflows* e a árvore completa de arquivos comentada.
 
 3. **[03 — Fluxos de trabalho](03-fluxos.md)**  
    Mostra passo a passo, com diagramas Mermaid, os cinco fluxos principais: feature normal (risco médio/alto), via rápida (risco baixo), falha com retentativa e escalonamento, deploy simulado com aprovação humana e trilha de auditoria (*traces*). Em cada fluxo, você vê quem age, onde clicar, o que aparece no Pull Request e o que pode dar errado.
@@ -25,17 +25,58 @@ Leia os capítulos na ordem abaixo. Cada capítulo começa com o que você vai a
 5. **[05 — Solução de problemas](05-solucao-de-problemas.md)**  
    Tabela direta de **sintoma → causa provável → como resolver** cobrindo os erros mais comuns no dia a dia: checks que não aparecem, jobs parados em *Waiting*, hooks que não disparam fora de `trustedFolders`, prompt files no harness Copilot, cobertura abaixo do mínimo, deploy por tag recusado e push direto bloqueado.
 
-6. **[Glossário](glossario.md)**  
-   Dicionário em ordem alfabética com mais de 45 termos técnicos usados na fábrica e no GitHub (como *Agent*, *Artifact*, *Environment*, *Harness*, *Hook*, *Policy-as-code*, *Reusable workflow*, *Ruleset* e *Trace*), cada um com definição simples e exemplo prático no `conta-bar`.
+6. **[06 — Mapa para o exame GH-600](06-mapa-gh600.md)**  
+   Conecta os 6 domínios do exame **GitHub GH-600** (D1 a D6, com pesos) aos capítulos do guia, lições históricas e arquivos do repositório, incluindo o link do plano de estudos e os ajustes recentes do ecossistema Copilot (*Agent Skills* e remoção do harness *Local*).
+
+7. **[Glossário](glossario.md)**  
+   Dicionário em ordem alfabética com 62 termos técnicos usados na fábrica e no GitHub (como *Agent*, *Artifact*, *Environment*, *Gate*, *Harness*, *Hook*, *Policy-as-code*, *Reusable workflow*, *Ruleset*, *SDD* e *Trace*), cada um com definição simples e exemplo prático no `conta-bar`.
 
 ---
 
 ## Outros documentos úteis no repositório
 
-- **[README.md](../../README.md)**: porta de entrada rápida e mapa de pastas do repositório.
+- **[README.md](../../README.md)**: porta de entrada rápida, status da base `v1`, mapa de pastas e licença.
 - **[AGENTS.md](../../AGENTS.md)**: regras operacionais lidas diretamente pelos agentes de IA.
 - **[docs/pin-sha.md](../pin-sha.md)**: explicação detalhada sobre fixar actions e workflows por SHA completo de 40 caracteres vs. tag `@v1`.
 - **[docs/exemplos/factory-consumidor.yml](../exemplos/factory-consumidor.yml)**: modelo completo de workflow para copiar nos apps criados a partir deste template.
-- **[docs/etapas/](../etapas/)**: lições históricas das etapas `t0.1` a `t0.8` (úteis para estudar a evolução passo a passo e fazer mini-exercícios para o exame GH-600).
+- **[docs/etapas/README.md](../etapas/README.md)**: índice das lições históricas das etapas `t0.1` a `t0.8` (todas concluídas) e do roteiro futuro do app `conta-bar` (`a1` a `a7`).
+
+---
+
+## Fontes oficiais
+
+Todas as afirmações técnicas deste guia e do repositório baseiam-se na documentação oficial consultada abaixo:
+
+### Spec-kit e Agent Skills
+- [github/spec-kit](https://github.com/github/spec-kit) (v1.4.8)
+- [spec-kit: Copilot integration](https://github.github.com/spec-kit/integrations/copilot.html)
+- [spec-kit: Agentic SDD](https://github.github.io/spec-kit/reference/agentic-sdd.html)
+- [GitHub Docs: About Agent Skills](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills)
+- [Agent Skills specification (agentskills.io)](https://agentskills.io/specification)
+
+### GitHub Copilot, Custom Agents, Hooks e VS Code
+- [GitHub Docs: Plans for GitHub Copilot](https://docs.github.com/en/copilot/get-started/plans)
+- [GitHub Docs: Copilot feature matrix](https://docs.github.com/en/copilot/reference/copilot-feature-matrix)
+- [GitHub Docs: Custom agents configuration](https://docs.github.com/en/copilot/reference/custom-agents-configuration)
+- [VS Code Docs: Custom agents](https://code.visualstudio.com/docs/agent-customization/custom-agents)
+- [VS Code Docs: Custom agent file reference](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference)
+- [GitHub Changelog: VS Code retires the Local harness in February 2027](https://blog.github.com/changelog/2026-11-16-vs-code-retires-the-local-harness-in-february-2027/)
+- [GitHub Docs: Add repository custom instructions](https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions)
+- [GitHub Docs: GitHub Copilot hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference)
+- [GitHub Docs: Copilot cloud agent — risks and mitigations](https://docs.github.com/en/copilot/concepts/agents/cloud-agent/risks-and-mitigations)
+- [MS Learn: Reliable workflows](https://learn.microsoft.com/pt-br/training/modules/design-agent-architecture-integration/6-reliable-workflows)
+
+### GitHub Repositories e GitHub Actions
+- [GitHub Docs: Creating a repository from a template](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template)
+- [GitHub Docs: About code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
+- [GitHub Docs: Reuse workflows](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)
+- [GitHub Docs: Deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
+- [GitHub Docs: Reviewing deployments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments)
+- [GitHub Docs: Use `GITHUB_TOKEN` for authentication in workflows](https://docs.github.com/en/actions/concepts/security/github_token)
+- [GitHub Docs: REST API — Get the review history for a workflow run (approvals)](https://docs.github.com/en/rest/actions/workflow-runs#get-the-review-history-for-a-workflow-run)
+- [GitHub Docs: Removing workflow artifacts (retention)](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/remove-workflow-artifacts)
+- [GitHub Changelog: Actions retention will cover checks, workflow runs, and statuses](https://github.blog/changelog/2026-07-17-actions-retention-will-cover-checks-workflow-runs-and-statuses/)
+
+---
 
 **Comece agora**: vá para o capítulo **[01 — Visão geral](01-visao-geral.md)**.

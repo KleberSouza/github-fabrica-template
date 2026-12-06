@@ -1,7 +1,7 @@
 # Glossário da Fábrica de Agentes
 
 **Neste capítulo você vai aprender:**
-1. O significado em linguagem simples de mais de 45 termos usados na fábrica de agentes e no GitHub.
+1. O significado em linguagem simples de mais de 60 termos usados na fábrica de agentes e no GitHub.
 2. Como cada termo aparece na prática no repositório template e no app de exemplo `conta-bar`.
 
 Os termos estão em **ordem alfabética**. Nomes oficiais de recursos do GitHub permanecem em inglês.
@@ -33,6 +33,7 @@ Os termos estão em **ordem alfabética**. Nomes oficiais de recursos do GitHub 
 | **Fail-closed / Fail-open** | **Fail-closed**: em caso de erro ou ausência de regra, o sistema bloqueia por segurança. **Fail-open**: em caso de erro/timeout, o sistema deixa passar. | `policy.py` e erro (`exit != 0`) no `guard.py` são *fail-closed*; timeout do `guard.py` e `audit.py` são *fail-open*. |
 | **Fast lane (Via rápida)** | Atalho exclusivo para risco `low`: exige contrato na Issue e spec curta, mas pula `clarify`, `analyze`, plano completo e `tasks`, passando no `policy-gate` como `auto`. | Corrigir o acento `"Taxa de servico"` → `"Taxa de serviço"` em `apps/web/messages/pt-BR.json`. |
 | **Frontmatter** | Cabeçalho em YAML delimitado por linhas `---` no topo de um arquivo Markdown para guardar metadados (como `name`, `description`, `tools`, `applyTo`). | Topo de `.github/agents/reviewer.agent.md` definindo `tools: ["read", "search", "github/*"]`. |
+| **Gate (Soft gate / Hard gate)** | Portão onde o fluxo só avança se uma condição for satisfeita ou um humano aprovar. **Soft gate** é configurável pela política (`auto`/`human`); **hard gate** nunca pode ser afrouxado pela política. | Soft gates: `spec_approval`, `plan_approval`, `merge_review`; hard gates: `deploy` (`production-sim`) e tier `critical`. |
 | **GITHUB_TOKEN** | Credencial temporária criada automaticamente pelo GitHub para cada execução de workflow; seus poderes são limitados pelo campo `permissions`. Eventos criados por ele não disparam novos workflow runs (salvo `workflow_dispatch`/`repository_dispatch`). | Usado pelo job `release` (`contents: write`) para chamar `gh release create` sem gerar loop. |
 | **Glob** | Padrão com curingas usado para casar caminhos de arquivos (`*` dentro da pasta; `**` em qualquer quantidade de subpastas). | `packages/split-core/**` em `autonomy-policy.yml` ou `**/test_*.py` em `tests.instructions.md`. |
 | **Guardrail** | Trava técnica de segurança que limita danos se um agente ou humano cometer um erro. Na fábrica, os guardrails são empilhados em camadas (*defense in depth*). | Allowlist `tools`, hook `guard.py`, ruleset `main-protection` e environments. |
@@ -60,6 +61,7 @@ Os termos estão em **ordem alfabética**. Nomes oficiais de recursos do GitHub 
 | **Ruleset** | Conjunto nomeado de regras de proteção de branches/tags configurado no GitHub (Settings → Rules → Rulesets), exportável em JSON e aplicável via API. | `.github/rulesets/main-protection.json` protegendo `~DEFAULT_BRANCH` (`main`). |
 | **Script injection** | Vulnerabilidade que ocorre ao interpolar `${{ ... }}` diretamente dentro de `run:` em um workflow, permitindo injeção de comandos no shell. Prevenida passando valores via `env:`. | Todos os `reusable-*.yml` passam `inputs.*` e `pull_request.body` por `env:` e leem `"$VAR"`. |
 | **SemVer (Semantic Versioning)** | Padrão de versionamento `vMAJOR.MINOR.PATCH` (ex.: `v1.2.3`) com sufixos opcionais de pré-release (ex.: `-rc.1` ou `-sim.20261205.3d3c42e`). | `release_prep.py` valida SemVer com prefixo `v` obrigatório. |
+| **Spec-driven development (SDD)** | Método de desenvolver software a partir de uma especificação escrita e aprovada, que orienta plano, tarefas, código e testes — em vez de começar a codar sem critério de pronto. | Fluxo `Issue → /speckit-specify → /speckit-plan → /speckit-tasks → /speckit-implement` no `conta-bar`. |
 | **Spec-kit** | Ferramenta open source do GitHub (`specify-cli`) que estrutura o Spec-Driven Development em comandos (constitution, specify, clarify, plan, tasks, analyze, implement, converge). | Inicializado com `specify init . --integration copilot --integration-options="--skills --no-model-invocation"`. |
 | **Step** | Cada passo sequencial dentro de um job de GitHub Actions (pode rodar uma action com `uses:` ou comandos de terminal com `run:`). | Step "Verificar limiares de cobertura" dentro do job `test` em `reusable-ci.yml`. |
 | **Sticky comment** | Comentário único num Pull Request identificado por um marcador HTML invisível (`<!-- factory-trace -->`) que é atualizado a cada novo push em vez de criar comentários duplicados. | Comentário publicado pelo job `traces / comment` com as 4 perguntas. |
@@ -75,6 +77,6 @@ Os termos estão em **ordem alfabética**. Nomes oficiais de recursos do GitHub 
 
 ## Resumo
 
-- Este glossário reúne os **60 termos essenciais** da arquitetura, dos fluxos e dos recursos do GitHub usados na fábrica, com definições simples e exemplos no `conta-bar`.
+- Este glossário reúne os **62 termos essenciais** da arquitetura, dos fluxos e dos recursos do GitHub usados na fábrica, com definições simples e exemplos no `conta-bar`.
 
-**Próximo passo**: volte ao **[Índice do guia](README.md)** ou consulte as lições históricas por etapa em **[`docs/etapas/`](../etapas/)**.
+**Próximo passo**: volte ao **[Índice do guia](README.md)** ou consulte as lições históricas por etapa em **[`docs/etapas/README.md`](../etapas/README.md)**.

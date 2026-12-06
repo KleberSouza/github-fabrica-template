@@ -45,4 +45,4 @@ Se encontrar um erro que não está na tabela acima, junte estas 4 informações
 - Quase todos os bloqueios da fábrica (push na `main`, job em `Waiting`, política `fail-closed`, cobertura mínima) são **sinais de proteção funcionando**, não bugs.
 - Dois cuidados essenciais no uso local: cadastrar a pasta em **`trustedFolders`** (para os hooks rodarem no Copilot CLI) e manter o repositório **público** (para *required reviewers* funcionarem nos planos Free, Pro e Team).
 
-**Próximo passo**: consulte a definição e exemplos de todos os termos técnicos no **[Glossário](glossario.md)**.
+**Próximo passo**: veja como tudo isso se conecta ao exame em **[06 — Mapa para o exame GH-600](06-mapa-gh600.md)**.
