@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Guard da fábrica: hook ``preToolUse`` do GitHub Copilot (CLI e cloud agent).
+"""Guard da fábrica: hook ``preToolUse`` do GitHub Copilot (VS Code harness Copilot, CLI e cloud agent).
+
+Não suportamos o harness Local do VS Code (deprecado, remoção em fev/2027), que usa um contrato
+incompatível (``hookSpecificOutput`` / exit 2). Use sempre ``Session Target = Copilot``.
 
 Como funciona (resumo; detalhes em docs/etapas/t0.4-guardrails.md):
 
@@ -26,6 +29,7 @@ import re
 import shlex
 import sys
 import tempfile
+import urllib.parse
 from typing import Any
 
 # --------------------------------------------------------------------------------------
@@ -56,12 +60,16 @@ READ_ONLY_TOOLS = frozenset(
 READ_ONLY_PREFIX = re.compile(r"(^|[-_.])(get|list|search|read|view|find|fetch)[-_]", re.I)
 
 SHELL_TOOLS = frozenset({"bash", "powershell", "shell", "sh", "run_command", "terminal"})
+# Ferramentas de terminal qualificadas no VS Code (ex.: vscode/runInTerminal, vscode/run_in_terminal).
+SHELL_TOOL_SUFFIXES: tuple[str, ...] = ("runinterminal", "run_in_terminal")
 
-# Chaves de argumento que costumam carregar caminhos de arquivo.
+# Chaves de argumento que costumam carregar caminhos de arquivo (comparadas em minúsculas,
+# então ``filePath`` casa com ``filepath``; ``uri``/``uris`` aceitam também URIs ``file://``).
 PATH_KEYS = frozenset(
     {
         "path", "paths", "file", "files", "file_path", "filepath", "filename", "target",
         "target_file", "destination", "dest", "to", "new_path", "old_path", "directory", "dir",
+        "uri", "uris",
     }
 )
 
@@ -163,11 +171,25 @@ def is_protected_rel(rel: str) -> str | None:
     return None
 
 
+def _normalize_raw_path(raw: str) -> str:
+    """Converte URIs ``file://`` em caminho local; demais valores seguem sem alteração."""
+    if raw.lower().startswith("file://"):
+        parsed = urllib.parse.urlparse(raw)
+        path = urllib.parse.unquote(parsed.path)
+        if parsed.netloc and parsed.netloc.lower() != "localhost":
+            return f"//{parsed.netloc}{path}"
+        return path
+    return raw
+
+
 def classify_path(raw: str, cwd: str, root: str) -> tuple[str, str | None]:
     """Classifica um caminho: ("protected", padrão) | ("outside", None) | ("ok", None)."""
     if not raw or "\x00" in raw:
         return "ok", None
-    expanded = os.path.expanduser(raw)
+    normalized = _normalize_raw_path(raw)
+    if not normalized or "\x00" in normalized:
+        return "ok", None
+    expanded = os.path.expanduser(normalized)
     absolute = expanded if os.path.isabs(expanded) else os.path.join(cwd or root, expanded)
     real = os.path.realpath(absolute)
     real_root = os.path.realpath(root)
@@ -339,6 +361,16 @@ def check_shell(command: str, cwd: str, root: str) -> Decision:
     return ALLOW
 
 
+def _is_shell_tool(name: str) -> bool:
+    """Retorna True para ferramentas de shell diretas ou qualificadas (ex.: ``vscode/runInTerminal``)."""
+    if name in SHELL_TOOLS:
+        return True
+    return any(
+        name == suffix or name.endswith(f"/{suffix}") or name.endswith(f".{suffix}")
+        for suffix in SHELL_TOOL_SUFFIXES
+    )
+
+
 def decide(event: dict[str, Any]) -> Decision:
     """Função pura: recebe o evento já decodificado e devolve (decisão, motivo)."""
     tool = str(event.get("toolName") or event.get("tool_name") or "").strip()
@@ -357,7 +389,7 @@ def decide(event: dict[str, Any]) -> Decision:
 
     name = tool.lower()
 
-    if name in SHELL_TOOLS:
+    if _is_shell_tool(name):
         if isinstance(args, dict):
             command = str(args.get("command") or args.get("cmd") or args.get("script") or "")
         else:

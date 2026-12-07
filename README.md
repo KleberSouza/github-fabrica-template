@@ -10,7 +10,7 @@ Template base de uma **fábrica de agentes de IA** para desenvolvimento guiado p
 - [x] Ruleset `main-protection` ativo (`ci / test`, 0 aprovações de PR, sem force-push/delete, `bypass_actors: []`).
 - [x] Environments `factory-approval` e `production-sim` criados com *required reviewers* e `prevent_self_review: false`.
 - [x] Hook de auditoria local (`audit.json` / `audit.py`) testado ao vivo no Copilot CLI `1.0.121` (requer pasta em `trustedFolders`).
-- *(Modo seguro no próprio template)*: `policy-gate` roda com `enforce: false`, deploy com `dry-run: true` e traces com `comment: false` e `publish: false` (branch `factory-data` ainda não criada aqui; nos apps consumidores tudo vem ligado em [`docs/exemplos/factory-consumidor.yml`](docs/exemplos/factory-consumidor.yml)).
+- *(Modo seguro no próprio template — decisão do mantenedor)*: `policy-gate` roda com `enforce: false`, deploy com `dry-run: true` (somente a partir da `main`; tags `refs/tags/*` são recusadas) e traces com `comment: false` e `publish: false` de propósito (sem comentar em PRs nem criar `factory-data` aqui; nos apps consumidores tudo vem ligado em [`docs/exemplos/factory-consumidor.yml`](docs/exemplos/factory-consumidor.yml)).
 
 ## Comece por aqui
 
@@ -19,10 +19,11 @@ Leia o guia completo em **[`docs/guia/`](docs/guia/README.md)** (escrito em pass
 1. **[01 — Visão geral](docs/guia/01-visao-geral.md)** — o que é a fábrica, pronto vs. futuro e pré-requisitos
 2. **[02 — Arquitetura](docs/guia/02-arquitetura.md)** — componentes, diagrama, camadas de defesa, *reusable workflows* e árvore de arquivos
 3. **[03 — Fluxos de trabalho](docs/guia/03-fluxos.md)** — feature normal, via rápida, falhas, deploy simulado e auditoria
-4. **[04 — Como usar passo a passo](docs/guia/04-como-usar.md)** — 13 passos para criar e operar seu app do zero
+4. **[04 — Como usar passo a passo](docs/guia/04-como-usar.md)** — 13 passos para criar e operar seu app do zero (inclui hooks no VS Code e skills no plano Free)
 5. **[05 — Solução de problemas](docs/guia/05-solucao-de-problemas.md)** — sintomas comuns, causas e correções
 6. **[06 — Mapa para o exame GH-600](docs/guia/06-mapa-gh600.md)** — domínios D1–D6, pesos, plano de estudos e onde praticar
-7. **[Glossário](docs/guia/glossario.md)** — 62 termos técnicos explicados com exemplos no `conta-bar`
+7. **[07 — Compatibilidade](docs/guia/07-compatibilidade.md)** — tabela plano × superfície × recurso (Copilot Free vs. pagos, com fontes oficiais)
+8. **[Glossário](docs/guia/glossario.md)** — 65 termos técnicos explicados com exemplos no `conta-bar`
 
 ## Mapa rápido de pastas
 

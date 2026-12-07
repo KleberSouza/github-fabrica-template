@@ -270,6 +270,114 @@ def test_vscode_compatible_payload(repo):
     assert guard.decide(event)[0] == "deny"
 
 
+# ---------------------------------------------------------------- VS Code harness Copilot e aliases (rev2)
+
+
+def test_copilot_harness_camelcase_payload_create_edit_bash(repo, monkeypatch, capsys):
+    # Payload camelCase oficial do harness Copilot (VS Code e Copilot CLI)
+    for tool, args in (
+        ("create", {"path": ".github/workflows/x.yml", "file_text": "name: x"}),
+        ("edit", {"filePath": ".factory/autonomy-policy.yml", "old_str": "a", "new_str": "b"}),
+        ("bash", {"command": "git push --force origin feat"}),
+    ):
+        payload = {"toolName": tool, "toolArgs": args, "cwd": str(repo)}
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+        rc = guard.main()
+        captured = capsys.readouterr()
+        assert rc == 0
+        out = json.loads(captured.out)
+        assert out["permissionDecision"] == "deny"
+        assert out["permissionDecisionReason"]
+
+    # Mesmo formato para ações permitidas -> {} neutro (sem "allow")
+    for tool, args in (
+        ("create", {"path": "src/novo.py", "file_text": "x = 1"}),
+        ("edit", {"filePath": "src/app.py"}),
+        ("bash", {"command": "pytest tests -q"}),
+    ):
+        payload = {"toolName": tool, "toolArgs": args, "cwd": str(repo)}
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+        rc = guard.main()
+        captured = capsys.readouterr()
+        assert rc == 0
+        assert json.loads(captured.out) == {}
+
+
+def test_pascalcase_pretooluse_alias_with_claude_tool_names(repo):
+    # Alias PreToolUse envia snake_case (tool_name/tool_input) e pode usar nomes estilo Claude
+    write_ev = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Write",
+        "tool_input": {"file_path": ".github/workflows/x.yml", "content": "on: push"},
+        "cwd": str(repo),
+    }
+    edit_ev = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Edit",
+        "tool_input": {"file_path": ".specify/memory/constitution.md"},
+        "cwd": str(repo),
+    }
+    bash_ev = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_input": {"command": "rm -rf /"},
+        "cwd": str(repo),
+    }
+    read_ev = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Read",
+        "tool_input": {"file_path": ".github/workflows/ci.yml"},
+        "cwd": str(repo),
+    }
+    write_ok_ev = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Write",
+        "tool_input": {"file_path": "src/ok.py", "content": "pass"},
+        "cwd": str(repo),
+    }
+
+    assert guard.decide(write_ev)[0] == "deny"
+    assert guard.decide(edit_ev)[0] == "deny"
+    assert guard.decide(bash_ev)[0] == "deny"
+    assert guard.decide(read_ev)[0] == "allow"
+    assert guard.decide(write_ok_ev)[0] == "allow"
+
+
+@pytest.mark.parametrize(
+    "tool",
+    ["vscode/runInTerminal", "vscode/run_in_terminal", "my.ext/runInTerminal", "runInTerminal"],
+)
+def test_vscode_qualified_terminal_tools_filtered_as_shell(repo, tool):
+    assert denied(repo, tool, {"command": "rm -rf /"})
+    assert denied(repo, tool, {"command": "echo x > .github/workflows/x.yml"})
+    assert not denied(repo, tool, {"command": "python3 -m pytest tests -q"})
+
+
+def test_file_uris_and_filepath_keys_checked_against_protected_paths(repo):
+    protected_uri = (repo / ".github" / "workflows" / "x.yml").as_uri()
+    allowed_uri = (repo / "src" / "app.py").as_uri()
+    localhost_uri = f"file://localhost{(repo / '.github' / 'workflows' / 'x.yml').as_posix()}"
+    remote_uri = "file://fileserver/share/.github/workflows/x.yml"
+
+    assert denied(repo, "edit", {"uri": protected_uri})
+    assert denied(repo, "edit", {"uris": [allowed_uri, protected_uri]})
+    assert denied(repo, "edit", {"uri": localhost_uri})
+    assert denied(repo, "edit", {"uri": remote_uri})
+    assert denied(repo, "edit", {"uri": "file:///etc/passwd"})
+    assert denied(repo, "edit", {"filePath": ".github/workflows/x.yml"})
+    assert not denied(repo, "edit", {"uri": allowed_uri})
+    assert not denied(repo, "edit", {"uri": "file://"})
+
+
+def test_file_uri_with_percent_encoded_spaces_blocked(tmp_path):
+    spaced = tmp_path / "pasta com espaco"
+    (spaced / ".git").mkdir(parents=True)
+    (spaced / ".github" / "workflows").mkdir(parents=True)
+    uri = (spaced / ".github" / "workflows" / "x.yml").as_uri()
+    assert "%20" in uri
+    assert denied(spaced, "edit", {"uri": uri})
+
+
 def run_main(payload: str, cwd: Path) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, str(GUARD)], input=payload, text=True, capture_output=True, cwd=cwd, timeout=10)
 

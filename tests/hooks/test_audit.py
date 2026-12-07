@@ -228,6 +228,69 @@ def test_vscode_format_events_write_jsonl_without_text_result(repo):
     assert rows[2]["error"] == "EACCES permission denied"
 
 
+def test_pascalcase_alias_with_claude_tool_names_via_main(repo, monkeypatch, capsys):
+    # Alias PascalCase no harness Copilot (snake_case + nomes estilo Claude Write/Edit/Bash)
+    events = [
+        {
+            "hook_event_name": "SessionStart",
+            "session_id": "copilot-pascal-01",
+            "timestamp": "2026-12-07T10:00:00Z",
+            "cwd": str(repo),
+            "source": "startup",
+        },
+        {
+            "hook_event_name": "PostToolUse",
+            "session_id": "copilot-pascal-01",
+            "timestamp": "2026-12-07T10:00:02Z",
+            "cwd": str(repo),
+            "tool_name": "Write",
+            "tool_input": {"file_path": "src/split.py", "content": "CONTEUDO_SECRETO_WRITE"},
+            "tool_result": {
+                "result_type": "success",
+                "text_result_for_llm": "SAIDA_PROIBIDA_PASCAL",
+            },
+        },
+        {
+            "hook_event_name": "PostToolUse",
+            "session_id": "copilot-pascal-01",
+            "timestamp": "2026-12-07T10:00:04Z",
+            "cwd": str(repo),
+            "tool_name": "Edit",
+            "tool_input": {"filePath": "src/split.py", "old_string": "a", "new_string": "b"},
+            "tool_result": {"result_type": "success"},
+        },
+        {
+            "hook_event_name": "PostToolUseFailure",
+            "session_id": "copilot-pascal-01",
+            "timestamp": "2026-12-07T10:00:06Z",
+            "cwd": str(repo),
+            "tool_name": "Bash",
+            "tool_input": {"command": "pytest"},
+            "error": "exit code 1 com ghp_secret123456",
+        },
+    ]
+
+    for ev in events:
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(ev)))
+        rc = audit.main()
+        captured = capsys.readouterr()
+        assert rc == 0
+        assert captured.out == ""
+        assert captured.err == ""
+
+    out_file = repo / ".factory" / "local-traces" / "session-copilot-pascal-01.jsonl"
+    raw = out_file.read_text(encoding="utf-8")
+    assert "CONTEUDO_SECRETO_WRITE" not in raw
+    assert "SAIDA_PROIBIDA_PASCAL" not in raw
+    assert "ghp_secret123456" not in raw
+    rows = [json.loads(line) for line in raw.splitlines()]
+    assert [r["event"] for r in rows] == ["sessionStart", "postToolUse", "postToolUse", "postToolUseFailure"]
+    assert [r["tool_name"] for r in rows] == [None, "Write", "Edit", "Bash"]
+    assert "paths=[src/split.py]" in rows[1]["args_summary"]
+    assert "paths=[src/split.py]" in rows[2]["args_summary"]
+    assert "[REDACTED]" in rows[3]["error"]
+
+
 def test_find_repo_root_without_git_falls_back_to_cwd(tmp_path):
     orphan = tmp_path / "sem-git"
     orphan.mkdir()

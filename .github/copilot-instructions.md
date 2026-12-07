@@ -7,6 +7,7 @@ Estas regras valem para todo o repositório ao usar o GitHub Copilot (chat, agen
 - Cite sempre o contrato da issue (Inputs, Outputs, Success criteria, Out of scope e Risk tier) antes de propor plano ou código.
 - Use a via rápida (spec curta, sem `clarify`, plano completo nem `tasks`) exclusivamente quando o `risk tier` for `low`.
 - Respeite o papel dos custom agents em `.github/agents/`: `planner` (somente `specs/NNN-*/`), `implementer` (código e testes) e `reviewer` (somente leitura).
+- Se o usuário pedir `speckit-<etapa>` ou `/speckit-<etapa>` e a skill nativa não estiver disponível na IDE, siga o fallback em `.github/instructions/speckit-fallback.instructions.md`.
 
 ## Regras de negócio fechadas (Conta de Bar v1)
 - Armazene e calcule todos os valores monetários em **centavos inteiros** (`number` / `integer`), nunca em reais com ponto flutuante (`float`).

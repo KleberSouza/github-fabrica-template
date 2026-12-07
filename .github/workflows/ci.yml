@@ -14,8 +14,9 @@
 #    `dry-run: false` roda apenas em push na `main`, depois do CI e do policy-gate — veja
 #    `docs/exemplos/factory-consumidor.yml`.
 # 4. O job `traces` chama `./.github/workflows/reusable-trace.yml` com `comment: false` e
-#    `publish: false` no template (gera Job Summary e artefato `factory-traces` sem comentar
-#    em PRs nem criar a branch `factory-data` ao vivo). Nos apps consumidores, ligue ambos.
+#    `publish: false` no template por decisão do mantenedor (gera Job Summary e artefato
+#    `factory-traces` sem comentar em PRs nem criar a branch `factory-data` aqui). Nos apps
+#    consumidores, ambos vêm ligados em `docs/exemplos/factory-consumidor.yml`.
 # 5. O job `workflows-lint` valida todos os arquivos YAML em `.github/workflows/` com actionlint.
 #
 # Exemplo de como um repositório consumidor (ex.: conta-bar) chama o mesmo reusable:
@@ -87,8 +88,9 @@ jobs:
 
   # Dry-run no template (`dry-run: true`): valida build, versão, checksums, notas e artefato
   # `release-bundle` sem publicar Release nem acionar/criar o environment `production-sim`.
-  # Nos apps consumidores (ex.: conta-bar), use `dry-run: false` apenas em push na `main` ou
-  # tag `v*`, depois do CI e do policy-gate (veja `docs/exemplos/deploy-consumidor.yml`).
+  # Nos apps consumidores (ex.: conta-bar), use `dry-run: false` apenas em push ou
+  # workflow_dispatch na `main`, depois do CI e do policy-gate (tags não publicam — veja
+  # `docs/exemplos/deploy-consumidor.yml`).
   # Nota de permissões: o GitHub Actions valida permissões de reusable estaticamente, exigindo
   # `contents: write` no caller porque o job `release` declara `contents: write` (mesmo pulado
   # em dry-run; o job `build` recebe apenas `contents: read`).
@@ -105,10 +107,11 @@ jobs:
       dry-run: true
 
   # Consolidação de traces do run (`reusable-trace.yml`).
-  # No template deixamos `comment: false` e `publish: false` para NÃO comentar em PRs nem
-  # criar a branch `factory-data` ao vivo antes da decisão do mantenedor.
-  # Como ligar: mude `comment: true` e/ou `publish: true` abaixo (ou use o caller completo
-  # dos apps consumidores em `docs/exemplos/factory-consumidor.yml`).
+  # Decisão do mantenedor (rev2 / A21): no próprio template mantemos `comment: false` e
+  # `publish: false` de propósito — os traces ficam no Job Summary e no artifact `factory-traces`,
+  # sem comentar em PRs nem criar a branch `factory-data` neste repositório modelo.
+  # Nos apps consumidores (ex.: conta-bar), ambos vêm ligados (`comment: true`, `publish: true`)
+  # no exemplo pronto em `docs/exemplos/factory-consumidor.yml`.
   # Nota de permissões: o GitHub Actions valida permissões de reusable estaticamente, exigindo
   # que o caller conceda todas as permissões declaradas pelos jobs internos (`contents: write`,
   # `pull-requests: write`, `actions: read`), mesmo quando `comment`/`publish` estão `false`

@@ -8,8 +8,9 @@
 #    e política de branch restrita à `main` ANTES do primeiro deploy real:
 #      python3 scripts/setup-github.py --dry-run
 #      python3 scripts/setup-github.py --apply
-#    (Se também quiser disparar deploy por tag `v*`, adicione a regra de tag `v*` nas
-#     Deployment branches and tags do environment `production-sim` em Settings -> Environments.)
+#    (Por decisão da política do `production-sim`, o deploy só parte da branch `main` —
+#     `release_prep.should_release` recusa `refs/tags/*`. Para publicar uma versão específica
+#     como `v1.0.0`, use `workflow_dispatch` na `main` informando o input `version`.)
 # 2. Manter os PRs protegidos por `ci / test` e `policy-gate / gate` no ruleset da `main`,
 #    para que apenas commits já testados e revisados cheguem ao push na `main` que dispara o deploy.
 #

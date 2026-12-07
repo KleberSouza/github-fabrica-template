@@ -55,7 +55,7 @@ flowchart TD
 - **O que é**: **Agent Skills** são pastas no padrão aberto (`agentskills.io`) que contêm um arquivo `SKILL.md` com instruções passo a passo carregadas sob demanda ([About Agent Skills](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills)). Instalamos os **9 comandos do spec-kit** (ferramenta open source do GitHub para Spec-Driven Development) como skills com `disable-model-invocation: true`, ou seja, o modelo **não** dispara um passo sozinho — só quando você digita `/speckit-...`.
   - Os 9 skills: `/speckit-constitution`, `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-analyze`, `/speckit-implement`, `/speckit-converge` e `/speckit-checklist`.
 - **Onde fica**: `.github/skills/speckit-*/SKILL.md` (e modelos/workflow base em `.specify/templates/` e `.specify/workflows/speckit/workflow.yml`).
-- **Quem usa**: humano + agente no VS Code (harness Copilot) ou no Copilot CLI.
+- **Quem usa**: humano + agente no VS Code (harness Copilot) ou no Copilot CLI. No plano **Copilot Free**, o caminho oficial garantido é o **Copilot CLI**; na IDE, caso a skill nativa não esteja disponível, o fallback em `.github/instructions/speckit-fallback.instructions.md` instrui o agente a ler o `SKILL.md` correspondente (veja a matriz completa em **[07 — Compatibilidade](07-compatibilidade.md)**).
 - **Por que Skills e não Prompt files?** No VS Code, o harness **Copilot** (padrão desde a versão 1.143) não carrega arquivos `.github/prompts/*.prompt.md`; eles só funcionam no harness **Local**, deprecado na 1.146 e com remoção marcada para fevereiro de 2027 ([GitHub Changelog](https://blog.github.com/changelog/2026-11-16-vs-code-retires-the-local-harness-in-february-2027/)).
 - **Exemplo no `conta-bar`**: digitar `/speckit-specify` para gerar `specs/001-dividir-conta/spec.md` a partir da Issue #1.
 
@@ -73,16 +73,17 @@ flowchart TD
   - **`AGENTS.md`**: manual aberto entendido por Copilot, Claude, Cursor e Gemini (o mais próximo do arquivo trabalhado tem precedência; no VS Code harness Copilot são combinados).
   - **`.github/copilot-instructions.md`**: regras sempre ativas em todo o repositório no Copilot.
   - **`.github/instructions/tests.instructions.md`**: regras ativadas **apenas** quando o arquivo casa com o padrão **glob** (curingas de caminho como `**/*.test.ts` ou `**/test_*.py`) definido em `applyTo`.
-- **Onde fica**: [`AGENTS.md`](../../AGENTS.md), [`.github/copilot-instructions.md`](../../.github/copilot-instructions.md) e [`.github/instructions/tests.instructions.md`](../../.github/instructions/tests.instructions.md).
+  - **`.github/instructions/speckit-fallback.instructions.md`**: instrução curta (`applyTo: "**"`) que serve de **fallback na IDE para contas Copilot Free**: quando você pede `speckit-<etapa>` ou `/speckit-<etapa>` e a Agent Skill nativa não está disponível, o agente lê `.github/skills/speckit-<etapa>/SKILL.md` e segue as instruções dele (sem duplicar o conteúdo das skills).
+- **Onde fica**: [`AGENTS.md`](../../AGENTS.md), [`.github/copilot-instructions.md`](../../.github/copilot-instructions.md), [`.github/instructions/tests.instructions.md`](../../.github/instructions/tests.instructions.md) e [`.github/instructions/speckit-fallback.instructions.md`](../../.github/instructions/speckit-fallback.instructions.md).
 - **Quem usa**: todos os agentes automaticamente.
 - **Exemplo no `conta-bar`**: quando o `implementer` abre `packages/split-core/split.test.ts`, o Copilot carrega `copilot-instructions.md` **e** `tests.instructions.md`, lembrando dos casos obrigatórios (R$ 149,60 e R$ 50,00 / 3).
 
 ### 6. Hooks (`guard` e `audit`)
 - **O que é**: scripts executados automaticamente pelo Copilot em pontos fixos da sessão ([Hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference)):
-  - **`guard` (`preToolUse`)**: roda **antes** de cada ferramenta. Bloqueia edições em 8 caminhos críticos (`.github`, `.factory`, `.specify/memory`, `specs/*/contracts`, `supabase/migrations`, `AGENTS.md`, `scripts/setup-github.py`, `.claude/settings*.json`) e comandos de shell perigosos (`git push --force`, push na `main`, `rm -rf /`, `curl | sh`, etc.). É **fail-closed** em erro (`exit != 0` nega a chamada), mas atenção: **timeout é fail-open** (se demorar mais que `10s`, libera!). Quando não bloqueia, imprime `{}` (nunca `"allow"`), preservando o pedido normal de permissão.
+  - **`guard` (`preToolUse`)**: roda **antes** de cada ferramenta. Bloqueia edições em 8 caminhos críticos (`.github`, `.factory`, `.specify/memory`, `specs/*/contracts`, `supabase/migrations`, `AGENTS.md`, `scripts/setup-github.py`, `.claude/settings*.json`) — inclusive via URIs `file://` e chaves `uri`/`uris`/`filePath` — e comandos de shell perigosos (`git push --force`, push na `main`, `rm -rf /`, `curl | sh`, etc.), incluindo ferramentas qualificadas de terminal do VS Code como `vscode/runInTerminal`. É **fail-closed** em erro (`exit != 0` nega a chamada), mas atenção: **timeout é fail-open** (se demorar mais que `10s`, libera!). Quando não bloqueia, imprime `{}` (nunca `"allow"`), preservando o pedido normal de permissão.
   - **`audit` (`sessionStart`, `postToolUse`, `postToolUseFailure`)**: grava uma linha JSON por evento em `.factory/local-traces/session-<id>.jsonl` (ignorado pelo Git) com timestamps em UTC e redação automática de segredos (`[REDACTED]`), sem gravar a saída completa das ferramentas. É **fail-open** (sempre sai com `0` e nunca imprime no `stdout`). **Testado ao vivo: OK** no Copilot CLI 1.0.121.
 - **Onde fica**: [`.github/hooks/guard.json`](../../.github/hooks/guard.json) → `.github/hooks/scripts/guard.py` e [`.github/hooks/audit.json`](../../.github/hooks/audit.json) → `.github/hooks/scripts/audit.py`.
-- **Quem usa**: Copilot CLI e Copilot cloud agent (no VS Code harness Copilot, o disparo ao vivo segue a mesma spec na doc oficial, mas ainda é **a confirmar** em teste real; o harness Local não usa esse schema).
+- **Quem usa**: **VS Code (harness Copilot, em Preview)**, **Copilot CLI** e **Copilot cloud agent** ([VS Code hooks](https://code.visualstudio.com/docs/agent-customization/hooks); [Hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference)). Todos os três compartilham o mesmo schema (`.github/hooks/*.json`, `version: 1`, `permissionDecision` no topo). No VS Code, exige pasta confiável (**Workspace Trust**), **Session Target = Copilot** e `chat.useHooks: true` nas **User settings** (padrão `true`; veja passo a passo no capítulo [04 — Como usar](04-como-usar.md)). **Não suportamos o harness Local** (deprecado, remoção em fev/2027), que usa um contrato incompatível (`hookSpecificOutput` / exit 2).
 - **Dois alertas críticos do teste ao vivo (Copilot CLI 1.0.121)**:
   1. **Pasta confiável (`trustedFolders`) obrigatória**: se a pasta do projeto **não** estiver cadastrada em `"trustedFolders"` no `~/.copilot/config.json`, o Copilot CLI exibe aviso e **ignora tanto `guard.json` quanto `audit.json`**. Nunca use `COPILOT_ALLOW_ALL=true` para contornar isso, pois ele também aprova todas as ferramentas.
   2. **Negações do `guard` não entram no log do `audit`**: quando `preToolUse` nega uma chamada, o CLI não dispara `postToolUseFailure` (pois a ferramenta não falhou — ela foi impedida antes de rodar). Logo, as negações aparecem na saída da sessão do CLI, não no arquivo `.jsonl` do `audit`.
@@ -133,7 +134,7 @@ flowchart TD
 ### 13. Traces e Branch `factory-data` (`reusable-trace.yml`)
 - **O que é**: sistema de observabilidade estruturada. Cada reusable workflow grava um JSON validado contra o **JSON Schema** (`.factory/trace.schema.json`) usando `write_trace.py`. Ao final do run, `reusable-trace.yml` junta os traces (`collect`), consulta a API de aprovações (`/actions/runs/{run_id}/approvals`) para descobrir quem aprovou cada environment, responde às **4 perguntas** (quem pediu, o que o agente fez, qual gate passou, quem aprovou) no Job Summary, atualiza um **comentário sticky** (um único comentário fixo atualizado a cada push) no PR (`comment`) e arquiva os JSONs na branch órfã **`factory-data`** (`publish`) — porque artifacts, logs, checks e runs do GitHub Actions expiram em **90 dias** por padrão (máximo em repo público; [GitHub Changelog](https://github.blog/changelog/2026-07-17-actions-retention-will-cover-checks-workflow-runs-and-statuses/)).
 - **Onde fica**: [`.factory/trace.schema.json`](../../.factory/trace.schema.json), `.factory/scripts/write_trace.py`, `.factory/scripts/publish_traces.py` e [`.github/workflows/reusable-trace.yml`](../../.github/workflows/reusable-trace.yml).
-- **Quem usa**: GitHub Actions automaticamente ao final de cada run (no template, `comment: false` e `publish: false`; nos apps consumidores, ambos `true`).
+- **Quem usa**: GitHub Actions automaticamente ao final de cada run. **Decisão do mantenedor (A21)**: no próprio repositório template (`.github/workflows/ci.yml`), `comment: false` e `publish: false` ficam desligados de propósito (os traces ficam no Job Summary e no artifact `factory-traces`, sem comentar em PRs nem criar `factory-data` no modelo); nos apps consumidores (como o `conta-bar`, via [`docs/exemplos/factory-consumidor.yml`](../exemplos/factory-consumidor.yml)), ambos vêm ligados (`comment: true`, `publish: true`).
 - **Exemplo no `conta-bar`**: meses depois do PR #12, você abre a branch `factory-data` e vê exatamente quem pediu, quais testes passaram e que `@KleberSouza` aprovou no `factory-approval`.
 
 ### 14. Executor Configurável (`.factory/executor.yml`)
@@ -151,7 +152,7 @@ Nenhuma proteção isolada é perfeita. A fábrica empilha **7 camadas independe
 | Camada | Recurso | Onde age | O que impede | Limitação conhecida |
 |---|---|---|---|---|
 | **1. Allowlist de ferramentas** | `tools` em `.github/agents/*.agent.md` | Sessão do agente | `reviewer` editar código; `planner` rodar comandos de terminal | Não restringe *qual pasta* um agente com `edit` pode tocar |
-| **2. Hook `preToolUse`** | `.github/hooks/guard.json` + `guard.py` | Máquina do agente (Copilot CLI / cloud agent) | Edição em 8 caminhos críticos e comandos perigosos (`push --force`, `rm -rf /`, etc.) | **Só roda em pasta confiável (`trustedFolders`)**; timeout (10s) é *fail-open*; filtro de shell é heurística, não sandbox |
+| **2. Hook `preToolUse`** | `.github/hooks/guard.json` + `guard.py` | Máquina do agente (VS Code harness Copilot em Preview, Copilot CLI e cloud agent) | Edição em 8 caminhos críticos (incl. URIs `file://`) e comandos perigosos (`push --force`, `rm -rf /`, `vscode/runInTerminal`, etc.) | Exige pasta confiável (*Workspace Trust* + `chat.useHooks: true` nas User settings no VS Code; `trustedFolders` no CLI); não suporta harness Local; timeout (10s) é *fail-open*; filtro de shell é heurística, não sandbox |
 | **3. `CODEOWNERS`** | `.github/CODEOWNERS` (da branch base) | Abertura de PR no GitHub | Garante visibilidade e pede review automático em caminhos críticos | Com `require_code_owner_review: false`, não trava o merge sozinho |
 | **4. Ruleset da `main`** | `main-protection` (Settings → Rulesets) | **Servidor do GitHub** | Push direto na `main`, force-push, exclusão da `main` e merge sem `ci / test` | Com `0` aprovações de PR (repo solo), depende do `policy-gate` para travas humanas |
 | **5. CI e cobertura** | `reusable-ci.yml` + `check_coverage.py` | **Servidor do GitHub** | Código com testes falhando, erro de lint ou cobertura abaixo de 90% / 70% | Só verifica o que tem teste automatizado |
@@ -204,7 +205,7 @@ github-fabrica-template/
 │   ├── copilot-instructions.md        # instruções repo-wide para o Copilot
 │   ├── dependabot.yml                 # atualização semanal agrupada das GitHub Actions
 │   ├── hooks/
-│   │   ├── guard.json                 # hook preToolUse (Copilot CLI e cloud agent)
+│   │   ├── guard.json                 # hook preToolUse (VS Code harness Copilot, CLI e cloud agent)
 │   │   ├── audit.json                 # hook sessionStart/postToolUse/postToolUseFailure (auditoria local)
 │   │   └── scripts/
 │   │       ├── guard.py               # bloqueia caminhos críticos e shell perigoso (fail-closed)
@@ -221,7 +222,8 @@ github-fabrica-template/
 │   ├── rulesets/
 │   │   └── main-protection.json       # ruleset da branch main (0 aprovações + ci / test)
 │   ├── instructions/
-│   │   └── tests.instructions.md      # instruções path-specific (applyTo) para testes
+│   │   ├── tests.instructions.md             # instruções path-specific (applyTo) para testes
+│   │   └── speckit-fallback.instructions.md  # fallback de /speckit-* na IDE para Copilot Free
 │   ├── ISSUE_TEMPLATE/
 │   │   ├── task-contract.yml          # formulário obrigatório de Contrato de Tarefa
 │   │   └── config.yml                 # configuração do issue chooser
@@ -265,7 +267,8 @@ github-fabrica-template/
     │   ├── 04-como-usar.md            # roteiro prático em 13 passos
     │   ├── 05-solucao-de-problemas.md # diagnóstico rápido de erros comuns
     │   ├── 06-mapa-gh600.md           # mapa de domínios D1–D6 do exame GH-600
-    │   └── glossario.md               # glossário com 62 termos técnicos
+    │   ├── 07-compatibilidade.md      # matriz plano × superfície × recurso (com fontes)
+    │   └── glossario.md               # glossário com 65 termos técnicos
     ├── exemplos/
     │   ├── ci-consumidor.yml          # exemplo de caller só de CI
     │   ├── policy-gate-consumidor.yml # exemplo de caller CI + policy-gate (enforce: true)

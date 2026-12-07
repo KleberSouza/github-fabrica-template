@@ -20,16 +20,19 @@ Leia os capítulos na ordem abaixo. Cada capítulo começa com o que você vai a
    Mostra passo a passo, com diagramas Mermaid, os cinco fluxos principais: feature normal (risco médio/alto), via rápida (risco baixo), falha com retentativa e escalonamento, deploy simulado com aprovação humana e trilha de auditoria (*traces*). Em cada fluxo, você vê quem age, onde clicar, o que aparece no Pull Request e o que pode dar errado.
 
 4. **[04 — Como usar o repositório passo a passo](04-como-usar.md)**  
-   Roteiro prático de 13 passos para sair do zero e colocar um novo app (como o `conta-bar`) rodando na fábrica: criar o repositório a partir do template, clonar, rodar testes locais, configurar ruleset e environments com `setup-github.py`, adaptar a política e os workflows, trabalhar com os agentes, abrir Pull Requests, aprovar gates e ler traces.
+   Roteiro prático de 13 passos para sair do zero e colocar um novo app (como o `conta-bar`) rodando na fábrica: criar o repositório a partir do template, clonar, rodar testes locais, configurar ruleset e environments com `setup-github.py`, adaptar a política e os workflows, ativar os hooks no VS Code, usar as skills no plano Free (CLI ou fallback), abrir Pull Requests, aprovar gates e ler traces.
 
 5. **[05 — Solução de problemas](05-solucao-de-problemas.md)**  
-   Tabela direta de **sintoma → causa provável → como resolver** cobrindo os erros mais comuns no dia a dia: checks que não aparecem, jobs parados em *Waiting*, hooks que não disparam fora de `trustedFolders`, prompt files no harness Copilot, cobertura abaixo do mínimo, deploy por tag recusado e push direto bloqueado.
+   Tabela direta de **sintoma → causa provável → como resolver** cobrindo os erros mais comuns no dia a dia: checks que não aparecem, jobs parados em *Waiting*, hooks que não disparam (no VS Code ou no CLI), skills no plano Free, cobertura abaixo do mínimo, deploy por tag recusado e push direto bloqueado.
 
 6. **[06 — Mapa para o exame GH-600](06-mapa-gh600.md)**  
    Conecta os 6 domínios do exame **GitHub GH-600** (D1 a D6, com pesos) aos capítulos do guia, lições históricas e arquivos do repositório, incluindo o link do plano de estudos e os ajustes recentes do ecossistema Copilot (*Agent Skills* e remoção do harness *Local*).
 
-7. **[Glossário](glossario.md)**  
-   Dicionário em ordem alfabética com 62 termos técnicos usados na fábrica e no GitHub (como *Agent*, *Artifact*, *Environment*, *Gate*, *Harness*, *Hook*, *Policy-as-code*, *Reusable workflow*, *Ruleset*, *SDD* e *Trace*), cada um com definição simples e exemplo prático no `conta-bar`.
+7. **[07 — Compatibilidade: planos × superfícies × recursos](07-compatibilidade.md)**  
+   Tabela factual (com fontes oficiais em cada célula) cruzando **Copilot Free** e **planos pagos (Pro / Pro+ / Business)** nas três superfícies (**VS Code harness Copilot**, **Copilot CLI** e **cloud agent**) para skills, hooks, custom agents, custom instructions e prompt files, além do porquê de não suportarmos o harness Local.
+
+8. **[Glossário](glossario.md)**  
+   Dicionário em ordem alfabética com 65 termos técnicos usados na fábrica e no GitHub (como *Agent*, *Artifact*, *chat.useHooks*, *Environment*, *Gate*, *Harness*, *Hook*, *Policy-as-code*, *Reusable workflow*, *Ruleset*, *SDD*, *Session Target*, *Trace* e *Workspace Trust*), cada um com definição simples e exemplo prático no `conta-bar`.
 
 ---
 
@@ -57,7 +60,15 @@ Todas as afirmações técnicas deste guia e do repositório baseiam-se na docum
 ### GitHub Copilot, Custom Agents, Hooks e VS Code
 - [GitHub Docs: Plans for GitHub Copilot](https://docs.github.com/en/copilot/get-started/plans)
 - [GitHub Docs: Copilot feature matrix](https://docs.github.com/en/copilot/reference/copilot-feature-matrix)
+- [GitHub Docs: Customization cheat sheet](https://docs.github.com/en/copilot/reference/customization-cheat-sheet)
+- [GitHub Docs: GitHub Copilot CLI](https://docs.github.com/en/copilot/concepts/copilot-surfaces/copilot-cli)
+- [GitHub Docs: Agent skills](https://docs.github.com/en/copilot/concepts/customizations/agent-skills)
+- [GitHub Docs: Custom agents](https://docs.github.com/en/copilot/concepts/customizations/custom-agents)
 - [GitHub Docs: Custom agents configuration](https://docs.github.com/en/copilot/reference/custom-agents-configuration)
+- [VS Code Docs: Agent hooks](https://code.visualstudio.com/docs/agent-customization/hooks)
+- [VS Code Docs: Agent skills](https://code.visualstudio.com/docs/agent-customization/agent-skills)
+- [VS Code Docs: AI settings](https://code.visualstudio.com/docs/agents/reference/ai-settings)
+- [VS Code Docs: Migrate customizations (Local harness deprecation)](https://code.visualstudio.com/docs/agent-customization/migrate-customizations)
 - [VS Code Docs: Custom agents](https://code.visualstudio.com/docs/agent-customization/custom-agents)
 - [VS Code Docs: Custom agent file reference](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference)
 - [GitHub Changelog: VS Code retires the Local harness in February 2027](https://blog.github.com/changelog/2026-11-16-vs-code-retires-the-local-harness-in-february-2027/)
