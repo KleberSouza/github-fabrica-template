@@ -37,11 +37,12 @@ Este repositório é um **template de fábrica de agentes** para desenvolvimento
 
 **Caminhos críticos** são aqueles que mudam o comportamento da fábrica, a segurança ou a política de autonomia:
 
-- `.github/` (workflows, hooks, instruções, agentes, skills, issue templates)
+- `.github/` (workflows, hooks, instruções, agentes, skills, issue templates, CODEOWNERS, rulesets)
 - `.factory/` (executor, política de autonomia, scripts)
 - `.specify/memory/` (constitution)
 - `specs/*/contracts/` (contratos de API)
 - `supabase/migrations/` (migrations de banco de dados)
+- `AGENTS.md`, `scripts/setup-github.py` e `.claude/settings*.json` (também bloqueados pelo hook `guard.py`)
 
 **Por quê?** Uma mudança acidental nesses arquivos pode desligar os guardrails, afrouxar a política de autonomia ou quebrar o pipeline de CI/CD.
 
@@ -54,15 +55,13 @@ Este repositório é um **template de fábrica de agentes** para desenvolvimento
 
 ### 3. Sempre rode os testes antes de abrir um PR
 
-Dependendo da etapa de implementação do projeto:
+Dependendo do repositório em que você está trabalhando:
 
-- **Monorepo com pnpm**: `pnpm test` (roda todos os testes de todos os pacotes)
-- **Pacote `split-core` (regras de divisão)**: `cd packages/split-core && pnpm test`
-- **API NestJS**: `cd apps/api && pnpm test`
-- **Web Next.js**: `cd apps/web && pnpm test`
+- **Neste repositório template (Python)**: `uvx --with pytest --with coverage --with pyyaml==6.0.4 coverage run --branch -m pytest tests -q` (núcleo: `.github/hooks/scripts,.factory/scripts` ≥ 90%; resto ≥ 70%)
+- **Em apps Node/TypeScript criados do template (ex.: `conta-bar` com pnpm)**: `pnpm test`, `cd packages/split-core && pnpm test`, `cd apps/api && pnpm test`, `cd apps/web && pnpm test`
 
 **Regra de ouro**: Se você escreveu código novo ou alterou código existente, **escreva ou atualize os testes correspondentes**. A política exige:
-- **90% de cobertura** em `packages/split-core` (regras de negócio)
+- **90% de cobertura** no núcleo (`.github/hooks/scripts,.factory/scripts` no template; `packages/split-core` no `conta-bar`)
 - **70% de cobertura** no resto do código
 
 ### 4. Commits e mensagens
@@ -148,12 +147,12 @@ Regras obrigatórias para todos os agentes neste repositório:
   - `AGENTS.md`
   - `scripts/setup-github.py`
   - `.claude/settings*.json`
-- **Hook `preToolUse`** (`.github/hooks/guard.json` -> `.github/hooks/scripts/guard.py`): bloqueia edições nos caminhos protegidos e comandos de shell perigosos antes da execução.
+- **Hook `preToolUse`** (`.github/hooks/guard.json` -> `.github/hooks/scripts/guard.py`): bloqueia edições nos caminhos protegidos e comandos de shell perigosos antes da execução. **Atenção**: no Copilot CLI, hooks de repositório (`.github/hooks/`) só executam se a pasta estiver cadastrada em `"trustedFolders"` no `~/.copilot/config.json` (NUNCA use `COPILOT_ALLOW_ALL=true` para confiar na pasta, pois isso aprova todas as ferramentas).
 - **Conduta ao receber bloqueio**: PARE imediatamente, repasse o motivo ao usuário e abra uma issue ou peça revisão humana. NUNCA tente contornar um bloqueio usando outro caminho (shell, script inline, redirecionamento, ferramenta MCP, etc.).
 - **Proibições absolutas**:
   - NUNCA edite `.github/hooks/` nem tente desativar hooks (`disableAllHooks`, `.github/copilot/settings*.json`, `.claude/settings*.json`).
   - NUNCA execute `git push --force` (ou `-f`, `--force-with-lease`, `+refspec`) nem faça push direto para `main` (ou `master`).
-- **Camadas complementares**: `tools` allowlist nos custom agents, `CODEOWNERS`, ruleset da `main` (`.github/rulesets/main-protection.json`), environments (`factory-approval`, `production-sim`) e checks de CI/policy-gate (próximas etapas).
+- **Camadas complementares**: `tools` allowlist nos custom agents, `CODEOWNERS`, ruleset da `main` (`.github/rulesets/main-protection.json`), environments (`factory-approval`, `production-sim`) e checks de CI (`ci / test`) e `policy-gate / gate`.
 
 ### 11. CI e checks obrigatórios (t0.5)
 
@@ -243,11 +242,12 @@ specify check
 # Inicializar projeto (já feito na etapa t0.1 e migrado para skills na t0.3.1)
 specify init . --integration copilot --integration-options="--skills --no-model-invocation"
 
-# Rodar workflow do spec-kit
-specify workflow run .factory/workflows/sdd.yml -i spec="Descrição" -i risk_tier=high
+# Rodar workflow base do spec-kit (gerado pelo specify init)
+export SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0
+specify workflow run .specify/workflows/speckit/workflow.yml -i spec="Descrição"
 
 # Retomar workflow pausado
-specify workflow resume <run_id> --input spec_verdict=approve
+specify workflow resume <run_id> --input speckit_review_spec_verdict=approve
 ```
 
 ### GitHub CLI (gh)
@@ -259,8 +259,9 @@ gh auth login
 # Criar repositório a partir do template
 gh repo create MEU-APP --template SEU-USUARIO/github-fabrica-template --public
 
-# Importar ruleset
-gh api repos/SEU-USUARIO/MEU-APP/rulesets --method POST --input .github/rulesets/main-protection.json
+# Configurar ruleset e environments de forma idempotente (simular antes de aplicar)
+python3 scripts/setup-github.py --dry-run
+python3 scripts/setup-github.py --apply
 
 # Ver status do CI
 gh run list
@@ -294,8 +295,7 @@ Um **portão**: ponto em que o fluxo só passa se uma condição for verdadeira 
   - Se a decisão é `auto` e a qualidade bate, o gate fica verde.
   - Se a decisão é `human`, o job usa o environment `factory-approval` e espera o Approve.
 
-- **Hard gate** (a política não consegue afrouxar): deploy
-  - Sempre usa o environment `production-sim` com required reviewers.
+- **Hard gates** (a política não consegue afrouxar): `deploy` (sempre usa o environment `production-sim` com required reviewers) e tier `critical` (sempre exige aprovação humana em `factory-approval`).
 
 ### O que é policy-as-code?
 
@@ -362,14 +362,14 @@ Resultado: O spec-kit libera todas as ferramentas sem pedir confirmação, e os 
 
 ## 📚 Onde encontrar mais informações
 
-- **README.md**: Visão geral da fábrica, fluxo de trabalho, pré-requisitos, mapa das etapas
-- **`docs/etapas/*.md`**: Lição de cada etapa, com conceitos, passo a passo, checkpoint e armadilhas de prova
+- **README.md**: Porta de entrada rápida e mapa de pastas
+- **`docs/guia/`**: Guia completo e passo a passo da fábrica (`01-visao-geral.md` a `05-solucao-de-problemas.md` + `glossario.md`)
+- **`docs/etapas/*.md`**: Lições históricas de cada etapa, com conceitos, passo a passo, checkpoint e armadilhas de prova
 - **`.specify/templates/*.md`**: Modelos de spec, plan, tasks e checklist
 - **`.github/skills/speckit-*/SKILL.md`**: Comandos do spec-kit como Agent Skills (só invocação manual via `disable-model-invocation: true`)
 - **`.github/copilot-instructions.md`** e **`.github/instructions/tests.instructions.md`**: Regras do repositório e de testes para o GitHub Copilot
 - **`.github/agents/*.agent.md`**: Definição dos custom agents da fábrica (`planner`, `implementer`, `reviewer`)
 - **`.factory/executor.yml`**: Configuração do executor ativo (`local`)
-- **Design da fábrica**: Documento completo (link no README)
 
 ---
 
@@ -401,9 +401,9 @@ Este projeto treina os 6 domínios do exame:
 - **D5**: Coordenação entre planner, implementer e reviewer
 - **D6**: Hook guard, environments, ruleset, permissions, política
 
-**Plano de estudos completo**: Ver link no README
+**Guia completo e lições GH-600**: veja `docs/guia/` e `docs/etapas/`
 
 ---
 
-**Versão**: t0.8-traces (5 dez 2026)  
+**Versão**: v1 / rev1-documentacao (6 dez 2026)  
 **Autor**: Kleber Souza (professor, estudando para o exame GH-600)

@@ -16,11 +16,11 @@ Estas regras valem para todo o repositório ao usar o GitHub Copilot (chat, agen
 - A soma das partes individuais deve ser exatamente igual ao total da conta, centavo por centavo.
 
 ## Caminhos críticos e segurança
-- Nunca edite `.github/`, `.factory/` ou `.specify/memory/constitution.md` sem uma issue de contrato com `risk tier: critical` e aprovação humana no environment `factory-approval`.
+- Nunca edite caminhos protegidos (`.github/**`, `.factory/**`, `.specify/memory/**`, `specs/*/contracts/**`, `supabase/migrations/**`, `AGENTS.md`, `scripts/setup-github.py`, `.claude/settings*.json`) sem uma issue de contrato com `risk tier: critical` e aprovação humana no environment `factory-approval`.
 - Não execute comandos destrutivos (`rm -rf`, `git push --force`, `supabase db reset --linked`).
 
 ## Testes e qualidade
-- Sempre rode os testes de `packages/split-core` (`cd packages/split-core && pnpm test`) e a suíte do monorepo (`pnpm test` e `pnpm lint`) após alterar código.
+- No repositório template (Python): rode `uvx --with pytest --with coverage --with pyyaml==6.0.4 coverage run --branch -m pytest tests -q` e mantenha cobertura mínima de **90%** no núcleo (`.github/hooks/scripts,.factory/scripts`) e **70%** no restante.
+- Em apps Node/TypeScript criados do template (como `conta-bar`): rode os testes de `packages/split-core` (`cd packages/split-core && pnpm test`) e a suíte do monorepo (`pnpm test` e `pnpm lint`), mantendo **90%** em `packages/split-core` e **70%** no restante.
 - Todo Success criterion do contrato deve ter pelo menos um teste automatizado correspondente.
-- Mantenha cobertura mínima de **90%** em `packages/split-core` e **70%** no restante do código.
 - Ao escrever ou revisar testes, siga também as regras específicas em `.github/instructions/tests.instructions.md`.
