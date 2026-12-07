@@ -9,6 +9,8 @@
 
 Em todos os exemplos abaixo, usamos o app **`conta-bar`** com os workflows completos ligados (`docs/exemplos/factory-consumidor.yml`: `enforce: true`, `dry-run: false`, `comment: true`, `publish: true`).
 
+> **Onde os hooks locais rodam durante os fluxos abaixo**: tanto o `guard` (`preToolUse`, que impede edições em caminhos críticos e comandos destrutivos) quanto o `audit` (`sessionStart`/`postToolUse`/`postToolUseFailure`, que grava `.factory/local-traces/`) rodam automaticamente no **VS Code (harness Copilot, em Preview)** — desde que a pasta seja confiável (*Workspace Trust*), `Session Target = Copilot` e `chat.useHooks: true` nas User settings —, no **Copilot CLI** (com a pasta cadastrada em `trustedFolders`) e no **Copilot cloud agent**. Eles **não** rodam no harness Local do VS Code (deprecado; não suportado). Veja como ativar no capítulo [04 — Como usar](04-como-usar.md) e a tabela completa em [07 — Compatibilidade](07-compatibilidade.md).
+
 ---
 
 ## 1. Fluxo 1 — Feature normal (risco `medium` ou `high`)
@@ -172,7 +174,7 @@ flowchart LR
 > **Diferença no próprio repositório template**: em `.github/workflows/ci.yml`, o job `deploy-dry-run` usa **`dry-run: true`**. Assim, `deploy-dry-run / build` testa o empacotamento em todo PR, mas `deploy-dry-run / release` fica **`skipped`** (não cria Release nem aciona `production-sim`).
 
 ### O que pode dar errado neste fluxo
-- **Deploy disparado por tag `v*` (Pendência P1)**: embora `release_prep.py` aceite `refs/tags/v*`, o environment `production-sim` criado pelo `setup-github.py` hoje permite **somente a branch `main`**. Um deploy disparado por push de tag será recusado pelo GitHub Actions antes de pedir aprovação — para publicar com versão específica hoje, use **Actions → Run workflow (`workflow_dispatch`) na branch `main`** preenchendo o input `version` (ex.: `v1.0.0`).
+- **Deploy disparado por tag `v*` é recusado (decisão A05)**: por política do environment `production-sim` (restrito à branch `main`), `release_prep.should_release` recusa explicitamente qualquer `refs/tags/*` com o motivo *"deploy só a partir da main; tags não publicam — política do production-sim"*. Para publicar com uma versão específica (ex.: `v1.0.0`), use **Actions → Run workflow (`workflow_dispatch`) na branch `main`** preenchendo o input `version`.
 - **Release já existente**: se a versão `v1.0.0` já existir, o job falha explicitamente para não sobrescrever histórico.
 - **Repositório privado em Free/Pro/Team**: o job não pausará em *Waiting*, pois *required reviewers* só funcionam em repositórios **públicos** nesses planos ([Deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)).
 
@@ -200,16 +202,16 @@ flowchart LR
 2. **Consolidação (`traces / collect`)** — *Quem age: GitHub*.  
    - Baixa todos os `factory-trace-*`, consulta `GET /repos/{owner}/{repo}/actions/runs/{run_id}/approvals` (`actions: read`) para descobrir exatamente **quem clicou em Approve** em `factory-approval` ou `production-sim`, gera o **Job Summary** com as **4 perguntas** e sobe o artifact consolidado **`factory-traces`** (até 90 dias).
 3. **Comentário sticky no PR (`traces / comment`)** — *Quem age: GitHub*.  
-   - Quando `comment: true` em Pull Request (ativo nos apps consumidores; desligado no template), procura um comentário com o marcador invisível `<!-- factory-trace -->`. Se existir, atualiza (`PATCH`); senão, cria (`POST`). Assim o PR tem sempre um único painel atualizado.
+   - Quando `comment: true` em Pull Request (ativo nos apps consumidores em `docs/exemplos/factory-consumidor.yml`; desligado no próprio template por decisão do mantenedor — A21), procura um comentário com o marcador invisível `<!-- factory-trace -->`. Se existir, atualiza (`PATCH`); senão, cria (`POST`). Assim o PR tem sempre um único painel atualizado.
 4. **Arquivamento duradouro (`traces / publish`)** — *Quem age: GitHub (`github-actions[bot]`)*.  
-   - Quando `publish: true` (ativo nos apps consumidores; desligado no template — Pendência P2), grava os JSONs em `traces/YYYY/MM/<repo>/<trace_id>/<stage>-<run_id>-<attempt>.json` na branch órfã **`factory-data`** (sem nunca fazer force-push e sem sobrescrever evidência divergente). Pushes feitos com `GITHUB_TOKEN` não disparam novos workflows ([`GITHUB_TOKEN`](https://docs.github.com/en/actions/concepts/security/github_token)), e o caller ainda mantém `branches-ignore: [factory-data]`.
-5. **Auditoria local na máquina do desenvolvedor (`audit.json` + `audit.py`)** — *Quem age: Copilot CLI (em pasta confiável)*.  
-   - Testado ao vivo no Copilot CLI 1.0.121: grava eventos `sessionStart`, `postToolUse` e `postToolUseFailure` em `.factory/local-traces/session-<id>.jsonl` com timestamps UTC (`+00:00`), sem gravar saídas de ferramentas (`textResultForLlm`). Esse arquivo fica **apenas na sua máquina** (listado no `.gitignore`; não sobe para `factory-data`).
+   - Quando `publish: true` (ativo nos apps consumidores em `docs/exemplos/factory-consumidor.yml`; desligado no próprio template por decisão do mantenedor — A21), grava os JSONs em `traces/YYYY/MM/<repo>/<trace_id>/<stage>-<run_id>-<attempt>.json` na branch órfã **`factory-data`** (sem nunca fazer force-push e sem sobrescrever evidência divergente). Pushes feitos com `GITHUB_TOKEN` não disparam novos workflows ([`GITHUB_TOKEN`](https://docs.github.com/en/actions/concepts/security/github_token)), e o caller ainda mantém `branches-ignore: [factory-data]`.
+5. **Auditoria local na máquina do desenvolvedor (`audit.json` + `audit.py`)** — *Quem age: VS Code (harness Copilot em pasta confiável) ou Copilot CLI (em `trustedFolders`)*.  
+   - Testado ao vivo no Copilot CLI 1.0.121 e compatível com o VS Code harness Copilot (Preview): grava eventos `sessionStart`, `postToolUse` e `postToolUseFailure` em `.factory/local-traces/session-<id>.jsonl` com timestamps UTC (`+00:00`), sem gravar saídas de ferramentas (`textResultForLlm`). Esse arquivo fica **apenas na sua máquina** (listado no `.gitignore`; não sobe para `factory-data`).
 
 ### O que pode dar errado neste fluxo
-- **Nenhum comentário no PR nem branch `factory-data` no template**: esperado enquanto `comment: false` e `publish: false` em `.github/workflows/ci.yml` (veja Job Summary de `traces / collect` e artifact `factory-traces`).
+- **Nenhum comentário no PR nem branch `factory-data` no template**: comportamento intencional por decisão do mantenedor (A21) — em `.github/workflows/ci.yml` do template, `comment: false` e `publish: false` ficam desligados (leia o Job Summary de `traces / collect` e baixe o artifact `factory-traces`); nos apps consumidores, use `docs/exemplos/factory-consumidor.yml` com ambos ligados.
 - **PR vindo de fork**: o `GITHUB_TOKEN` é somente leitura em forks, então `comment` e `publish` emitem `::warning::` e encerram com sucesso sem quebrar o PR.
-- **Pasta local fora de `trustedFolders`**: o hook `audit.json` não roda e nada é gravado em `.factory/local-traces/`.
+- **Pasta local não confiável**: no Copilot CLI fora de `trustedFolders` ou no VS Code fora do *Workspace Trust* (ou com `chat.useHooks: false` / harness Local), os hooks não rodam e nada é gravado em `.factory/local-traces/`.
 - **Procurar bloqueios do `guard` no `.jsonl` do `audit`**: negações do `guard` (`preToolUse`) **não** geram `postToolUseFailure` e **não** entram no log do `audit`; elas aparecem diretamente na saída da sessão do CLI.
 
 ---

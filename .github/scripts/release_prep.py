@@ -14,7 +14,8 @@ Responsabilidades:
   deploy simulado.
 - Decidir se o job ``release`` deve ser acionado (``should_release``): PR nunca publica,
   ``dry-run`` nunca publica e apenas ``push`` ou ``workflow_dispatch`` na branch padrão
-  ou em tags ``v*`` liberam a publicação.
+  (``refs/heads/<default_branch>``) liberam a publicação; tags ``refs/tags/*`` são
+  recusadas para alinhar com a política do environment ``production-sim``.
 - Escrever saídas no formato ``GITHUB_OUTPUT`` (usando delimitador heredoc seguro para
   a lista ``files``) e resumo Markdown no ``GITHUB_STEP_SUMMARY``.
 
@@ -418,7 +419,9 @@ def should_release(
     - Em ``pull_request`` (ou ``pull_request_target``): sempre ``False`` ("PR nunca publica").
     - Se ``dry_run`` for ``True``: sempre ``False``.
     - Eventos aceitos: apenas ``push`` e ``workflow_dispatch`` (``release`` é ignorado).
-    - Ref aceita: ``refs/heads/<default_branch>`` ou tag começando com ``refs/tags/v``.
+    - Tags (``refs/tags/*``): sempre ``False`` (política do ``production-sim``: deploy só
+      a partir da branch padrão; para versão específica use ``workflow_dispatch`` na ``main``).
+    - Ref aceita: apenas ``refs/heads/<default_branch>``.
     """
     event = (event_name or "").strip().lower()
     ref_clean = (ref or "").strip()
@@ -440,13 +443,18 @@ def should_release(
             f"Evento '{label}' não libera publicação (permitidos: push, workflow_dispatch).",
         )
 
-    is_default_branch = ref_clean == f"refs/heads/{branch}"
-    is_version_tag = ref_clean.startswith("refs/tags/v") and len(ref_clean) > len("refs/tags/v")
-    if not (is_default_branch or is_version_tag):
+    if ref_clean.startswith("refs/tags/"):
+        return (
+            False,
+            f"Ref '{ref_clean}' recusada: deploy só a partir da {branch}; "
+            "tags não publicam — política do production-sim.",
+        )
+
+    if ref_clean != f"refs/heads/{branch}":
         return (
             False,
             f"Ref '{ref_clean}' não autorizada para release "
-            f"(esperado refs/heads/{branch} ou refs/tags/v*).",
+            f"(esperado refs/heads/{branch}).",
         )
 
     return True, f"Publicação liberada para evento '{event}' em '{ref_clean}'."
@@ -665,7 +673,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--ref",
         default="",
-        help="Ref completa do GitHub Actions (ex.: refs/heads/main ou refs/tags/v1.2.3).",
+        help="Ref completa do GitHub Actions (ex.: refs/heads/main; refs/tags/* é recusada).",
     )
     parser.add_argument(
         "--default-branch",

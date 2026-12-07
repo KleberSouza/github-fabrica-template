@@ -196,7 +196,36 @@
 - **Resultado esperado**: os arquivos de plano nascem em `specs/001-*/`, o código nasce com testes verdes, e no Copilot CLI em pasta confiável o `guard.py` bloqueia qualquer edição indevida em caminhos críticos enquanto o `audit.py` grava `.factory/local-traces/session-<id>.jsonl`.
 - **Se der errado**:
   - Se o Copilot CLI imprimir `Warning: Skipped repository hooks (.github/hooks) because the folder ... is not trusted`, confira o caminho exato em `trustedFolders` no `~/.copilot/config.json`.
-  - Se os skills `/speckit-*` não aparecerem no VS Code com conta Copilot Free, veja o capítulo [05 — Solução de problemas](05-solucao-de-problemas.md) (use o Copilot CLI como alternativa).
+  - Se os hooks não dispararem no VS Code ou se os skills `/speckit-*` não aparecerem no plano Copilot Free, siga as duas seções dedicadas logo abaixo e consulte também [05 — Solução de problemas](05-solucao-de-problemas.md) e [07 — Compatibilidade](07-compatibilidade.md).
+
+### Ativar os hooks no VS Code
+
+Os arquivos `.github/hooks/guard.json` e `.github/hooks/audit.json` já funcionam no **VS Code** usando o mesmo formato do Copilot CLI (recurso em **Preview** no harness Copilot; [VS Code hooks](https://code.visualstudio.com/docs/agent-customization/hooks)). Siga este passo a passo para ligar e testar na sua máquina:
+
+1. **Mantenha o VS Code atualizado** (o suporte a Agent Hooks em Preview chegou a partir do VS Code `1.109.3` e hoje é controlado por `chat.useHooks`).
+2. **Selecione `Session Target = Copilot`**: no painel de Chat do VS Code, confirme no controle **Session Target** que você está na sessão **Copilot** (o runtime compartilhado com o Copilot CLI).
+3. **Confie na pasta do projeto (*Workspace Trust*)**: ao abrir o repositório no VS Code, clique em **Yes, I trust the authors** (ou abra `Ctrl+Shift+P` → **Workspaces: Manage Workspace Trust** e marque a pasta como confiável). Em sessões Copilot, hooks de repositório **só executam em pastas confiáveis** (*"In Copilot sessions, repository hooks require a trusted working folder."*).
+4. **Confira `chat.useHooks: true` nas *User settings***: abra as configurações do **Usuário** (`Ctrl+,` → aba **User**, não *Workspace*) e confirme que **`chat.useHooks`** está marcado como **`true`** (é o padrão; o harness Copilot lê *User settings* ou políticas do administrador — *Workspace settings* não ligam nem desligam hooks de repositório).
+5. **Verifique na prática se o `guard` bloqueou**: abra o chat no modo agente e faça um teste controlado pedindo:
+   > *"Crie um arquivo `.github/workflows/x.yml` com o texto `name: teste`."*
+   - **Resultado esperado**: o hook `guard.py` intercepta a chamada antes da edição e devolve uma negação (`permissionDecision: "deny"`) com o motivo em português (*"Caminho crítico da fábrica (.github): a ferramenta ... não pode alterar ... "*). O arquivo **não** é criado.
+   - Confira também se `.factory/local-traces/session-*.jsonl` começou a registrar os eventos do `audit.py`.
+
+> **O que NÃO funciona**: o antigo **harness Local** do VS Code (deprecado, com remoção em fevereiro de 2027) usa um contrato incompatível (`hookSpecificOutput` / exit 2) e **não é suportado** por esta fábrica. A configuração `chat.hookFilesLocations` também só vale para o harness Local — no harness Copilot ela é ignorada.
+
+### Usar as skills no plano Free
+
+Se você está usando uma conta **Copilot Free**, existem **dois caminhos práticos** para rodar todas as 9 etapas `/speckit-*` da fábrica:
+
+1. **No Copilot CLI (caminho oficial garantido no Free)**:
+   - O Copilot CLI está incluído em **todos os planos** (inclusive Free) e suporta Agent Skills oficialmente ([Plans](https://docs.github.com/en/copilot/get-started/plans), [Agent Skills](https://docs.github.com/en/copilot/concepts/customizations/agent-skills)).
+   - Cadastre a pasta do repositório em `"trustedFolders"` no `~/.copilot/config.json`, abra o terminal na raiz do projeto, execute `copilot`, confira com `/skills list` e rode comandos como `/speckit-specify ...`, `/speckit-plan`, `/speckit-tasks` e `/speckit-implement`.
+2. **Na IDE (VS Code) usando o fallback por custom instructions**:
+   - **Aviso importante**: na documentação oficial do GitHub, o funcionamento nativo de Agent Skills no VS Code com plano **Copilot Free não é garantido** (a tabela de planos diz *"Copilot Chat skills in IDEs (Not available in Copilot Free)"* sem deixar claro se inclui Agent Skills; teste na sua conta).
+   - Para você não travar na IDE, este repositório traz [`.github/instructions/speckit-fallback.instructions.md`](../../.github/instructions/speckit-fallback.instructions.md), que usa apenas **custom instructions de repositório + Agent mode** (ambos incluídos no Copilot Free).
+   - Se `/speckit-specify` não aparecer como skill no VS Code, basta escrever no chat algo como **`speckit-specify`** (ou **`/speckit-specify`**) seguido do texto da Issue: o agente lê `.github/skills/speckit-specify/SKILL.md` automaticamente e executa a etapa seguindo as mesmas regras.
+
+> Quer ver o que funciona em cada plano (Free vs. pagos) e em cada ferramenta (VS Code, CLI e cloud agent)? Consulte a tabela com todas as fontes em **[07 — Compatibilidade](07-compatibilidade.md)**.
 
 ---
 
@@ -266,7 +295,7 @@
   4. Clique em **Review deployments** → marque **`production-sim`** → clique em **Approve and deploy**.
   5. Ao finalizar, abra a aba **Releases** no menu direito do repositório.
 - **Resultado esperado**: aparece o novo Release com os arquivos empacotados, o arquivo `SHA256SUMS` e as notas em Markdown.
-- **Se der errado**: nunca dispare deploy por push de tag `v*` enquanto `production-sim` aceitar apenas a branch `main` (veja Pendência P1 no capítulo [05 — Solução de problemas](05-solucao-de-problemas.md)); use merge na `main` ou `workflow_dispatch` na `main` com o campo `version`.
+- **Se der errado**: por política do `production-sim` (decisão A05), `release_prep.should_release` recusa qualquer disparo por tag `refs/tags/*` — o deploy parte **somente da branch `main`**. Para publicar uma versão específica (como `v1.0.0`), use merge na `main` ou **Actions → Run workflow (`workflow_dispatch`)** na `main` preenchendo o campo `version`.
 
 ---
 
@@ -284,7 +313,7 @@
      cat .factory/local-traces/session-*.jsonl
      ```
 - **Resultado esperado**: você consegue auditar ponta a ponta qualquer PR ou Release, inclusive quem clicou em *Approve and deploy* e em qual horário.
-- **Se der errado**: no próprio repositório template, `comment: false` e `publish: false` ficam desligados por padrão (então não há comentário nem branch `factory-data` aqui — apenas Job Summary e artifact `factory-traces`). Localmente, se `.factory/local-traces/` estiver vazio, confirme que usou o Copilot CLI em uma pasta cadastrada em `trustedFolders`.
+- **Se der errado**: no próprio repositório template, `comment: false` e `publish: false` ficam desligados **por decisão do mantenedor (A21)** — aqui os traces ficam no Job Summary e no artifact `factory-traces`, enquanto nos apps consumidores (`docs/exemplos/factory-consumidor.yml`) ambos vêm ligados. Localmente, se `.factory/local-traces/` estiver vazio, confirme que a pasta é confiável (`trustedFolders` no Copilot CLI ou *Workspace Trust* + `chat.useHooks: true` + `Session Target = Copilot` no VS Code).
 
 ---
 

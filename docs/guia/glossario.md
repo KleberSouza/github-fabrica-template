@@ -18,6 +18,7 @@ Os termos estão em **ordem alfabética**. Nomes oficiais de recursos do GitHub 
 | **Branch** | Linha paralela de desenvolvimento no Git. Permite trabalhar numa mudança sem mexer direto na linha oficial (`main`). | `feat/001-dividir-conta` para desenvolver o cálculo; `factory-data` para guardar traces. |
 | **Branch órfã (Orphan branch)** | Branch Git criada sem histórico em comum com a `main` (`git switch --orphan`), útil para guardar dados separados do código do aplicativo. | A branch `factory-data` criada por `reusable-trace.yml` para arquivar traces em JSON. |
 | **Caller workflow** | Workflow do repositório consumidor que chama um ou mais *reusable workflows* usando `uses:` no nível de job. | `.github/workflows/ci.yml` no template ou `.github/workflows/factory.yml` no `conta-bar`. |
+| **`chat.useHooks`** | Configuração de usuário (*User settings*) no VS Code que habilita ou desabilita a execução de hooks de repositório e de custom agents (padrão `true`). No harness Copilot, *Workspace settings* não controlam essa chave. | Conferir `"chat.useHooks": true` nas User settings do VS Code para ativar `guard.json` e `audit.json`. |
 | **Check (Status check)** | Sinal verde, vermelho ou amarelo reportado num commit ou Pull Request indicando o resultado de uma automação. | `ci / test`, `ci / contract`, `policy-gate / gate`, `workflows-lint`. |
 | **Checksum SHA-256** | Impressão digital matemática de 64 caracteres hexadecimais calculada sobre os bytes de um arquivo; se 1 único bit mudar, o hash muda completamente. | Arquivo `SHA256SUMS` conferido com `sha256sum -c` antes de publicar um Release. |
 | **CI (Continuous Integration)** | Prática de rodar lint, testes e checagens de cobertura automaticamente em um servidor limpo a cada alteração enviada num Pull Request. | `reusable-ci.yml` executando `pytest` / `pnpm test` e `check_coverage.py`. |
@@ -61,6 +62,7 @@ Os termos estão em **ordem alfabética**. Nomes oficiais de recursos do GitHub 
 | **Ruleset** | Conjunto nomeado de regras de proteção de branches/tags configurado no GitHub (Settings → Rules → Rulesets), exportável em JSON e aplicável via API. | `.github/rulesets/main-protection.json` protegendo `~DEFAULT_BRANCH` (`main`). |
 | **Script injection** | Vulnerabilidade que ocorre ao interpolar `${{ ... }}` diretamente dentro de `run:` em um workflow, permitindo injeção de comandos no shell. Prevenida passando valores via `env:`. | Todos os `reusable-*.yml` passam `inputs.*` e `pull_request.body` por `env:` e leem `"$VAR"`. |
 | **SemVer (Semantic Versioning)** | Padrão de versionamento `vMAJOR.MINOR.PATCH` (ex.: `v1.2.3`) com sufixos opcionais de pré-release (ex.: `-rc.1` ou `-sim.20261205.3d3c42e`). | `release_prep.py` valida SemVer com prefixo `v` obrigatório. |
+| **Session Target** | Controle na interface de Chat do VS Code que escolhe qual *harness* (motor de agente) executa a sessão (ex.: **Copilot** vs. o legado **Local**). | Manter **Session Target = Copilot** para usar os Agent Skills `/speckit-*` e os hooks `.github/hooks/*.json`. |
 | **Spec-driven development (SDD)** | Método de desenvolver software a partir de uma especificação escrita e aprovada, que orienta plano, tarefas, código e testes — em vez de começar a codar sem critério de pronto. | Fluxo `Issue → /speckit-specify → /speckit-plan → /speckit-tasks → /speckit-implement` no `conta-bar`. |
 | **Spec-kit** | Ferramenta open source do GitHub (`specify-cli`) que estrutura o Spec-Driven Development em comandos (constitution, specify, clarify, plan, tasks, analyze, implement, converge). | Inicializado com `specify init . --integration copilot --integration-options="--skills --no-model-invocation"`. |
 | **Step** | Cada passo sequencial dentro de um job de GitHub Actions (pode rodar uma action com `uses:` ou comandos de terminal com `run:`). | Step "Verificar limiares de cobertura" dentro do job `test` em `reusable-ci.yml`. |
@@ -72,11 +74,12 @@ Os termos estão em **ordem alfabética**. Nomes oficiais de recursos do GitHub 
 | **trustedFolders** | Lista de diretórios confiáveis no arquivo `~/.copilot/config.json` do Copilot CLI. Hooks de repositório (`.github/hooks/`) **só executam** se a pasta estiver nessa lista. | Cadastrar `/caminho/para/github-fabrica-template-conta-bar` em `trustedFolders` para ativar `guard` e `audit`. |
 | **Workflow** | Arquivo YAML em `.github/workflows/` que descreve uma automação completa no GitHub Actions (triggers, permissões, jobs e steps). | `.github/workflows/ci.yml` no template e `.github/workflows/factory.yml` nos apps. |
 | **workflow_call** | Trigger especial que transforma um workflow em **reusable workflow**, permitindo receber `inputs` tipados, retornar `outputs` e ser chamado por outros workflows. | `on: workflow_call:` no topo de `reusable-ci.yml`, `reusable-policy-gate.yml`, `reusable-deploy.yml` e `reusable-trace.yml`. |
+| **Workspace Trust** | Mecanismo de segurança do VS Code que pede ao usuário confirmar se confia na pasta aberta antes de rodar código ou automações do projeto. Em sessões Copilot, hooks de repositório só rodam em pastas confiáveis. | Clicar em *Yes, I trust the authors* ao abrir o repositório `conta-bar` no VS Code para habilitar `guard.json` e `audit.json`. |
 
 ---
 
 ## Resumo
 
-- Este glossário reúne os **62 termos essenciais** da arquitetura, dos fluxos e dos recursos do GitHub usados na fábrica, com definições simples e exemplos no `conta-bar`.
+- Este glossário reúne os **65 termos essenciais** da arquitetura, dos fluxos e dos recursos do GitHub usados na fábrica, com definições simples e exemplos no `conta-bar`.
 
 **Próximo passo**: volte ao **[Índice do guia](README.md)** ou consulte as lições históricas por etapa em **[`docs/etapas/README.md`](../etapas/README.md)**.

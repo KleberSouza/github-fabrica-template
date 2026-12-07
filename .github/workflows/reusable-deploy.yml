@@ -1,8 +1,10 @@
 # Workflow reutilizável de deploy simulado da fábrica (t0.7-deploy).
 #
 # Gera o build, empacota artefatos + checksums SHA-256 + notas em Markdown e, quando
-# liberado (`dry-run: false` em push na branch padrão ou tag `v*`), pausa no environment
-# protegido (`production-sim`) aguardando aprovação humana para publicar um GitHub Release.
+# liberado (`dry-run: false` em push ou workflow_dispatch na branch padrão), pausa no
+# environment protegido (`production-sim`) aguardando aprovação humana para publicar um
+# GitHub Release. Tags (`refs/tags/*`) são recusadas por `should_release` — política do
+# `production-sim` (para versão explícita, use `workflow_dispatch` na `main`).
 #
 # IMPORTANTE:
 # - Seguro por padrão: `dry-run` tem default `true` (não cria Release nem aciona environment).
@@ -61,7 +63,7 @@ on:
         required: false
         default: ''
       version:
-        description: Versão SemVer explícita com prefixo v (ex. v1.2.3); vazio usa tag ou pré-release simulada
+        description: Versão SemVer explícita com prefixo v (ex. v1.2.3); vazio gera pré-release simulada
         type: string
         required: false
         default: ''
@@ -281,8 +283,9 @@ jobs:
           if-no-files-found: ignore
 
   # Este job só executa quando `should_release` retornou `true` (dry-run=false em push/dispatch
-  # na branch padrão ou em tag `v*`). Em dry-run ou PR ele é PULADO (`skipped`), garantindo que
-  # o environment não seja acionado nem criado sem proteção.
+  # na branch padrão; tags `refs/tags/*` são recusadas pela política do `production-sim`). Em
+  # dry-run ou PR ele é PULADO (`skipped`), garantindo que o environment não seja acionado nem
+  # criado sem proteção.
   #
   # Quando liberado, o GitHub pausa o job em "Waiting" até um required reviewer clicar em
   # "Review deployments -> Approve and deploy". Somente APÓS essa aprovação o job roda e

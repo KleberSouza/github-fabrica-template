@@ -301,13 +301,13 @@ def test_render_release_notes_contains_metadata_table_and_sim_warning():
         (False, "schedule", "refs/heads/main", "main", False, "não libera"),
         (False, "", "refs/heads/main", "main", False, "desconhecido"),
         (False, "push", "refs/heads/feature-x", "main", False, "não autorizada"),
-        (False, "push", "refs/tags/beta-1", "main", False, "não autorizada"),
-        (False, "push", "refs/tags/v", "main", False, "não autorizada"),
+        (False, "push", "refs/tags/beta-1", "main", False, "deploy só a partir da main; tags não publicam — política do production-sim"),
+        (False, "push", "refs/tags/v", "main", False, "deploy só a partir da main; tags não publicam — política do production-sim"),
+        (False, "push", "refs/tags/v1.2.3", "main", False, "deploy só a partir da main; tags não publicam — política do production-sim"),
+        (False, "workflow_dispatch", "refs/tags/v2.0.0-rc.1", "main", False, "deploy só a partir da main; tags não publicam — política do production-sim"),
         (False, "push", "refs/heads/main", "main", True, "Publicação liberada"),
         (False, "push", "refs/heads/trunk", "trunk", True, "Publicação liberada"),
-        (False, "push", "refs/tags/v1.2.3", "main", True, "Publicação liberada"),
         (False, "workflow_dispatch", "refs/heads/main", "main", True, "Publicação liberada"),
-        (False, "workflow_dispatch", "refs/tags/v2.0.0-rc.1", "main", True, "Publicação liberada"),
     ],
 )
 def test_should_release_all_branches(
